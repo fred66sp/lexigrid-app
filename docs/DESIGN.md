@@ -1,10 +1,11 @@
 # Sistema de diseño de LEXIGRID
 
-Contrato visual del producto (RF-87, RNF-02, RNF-19). La fuente única de tokens y
-tipografías es `src/interfaz/tema.css`; este documento la explica y registra las
-decisiones que afectan a terceros. El alcance de este corte es el sistema de
-tokens aplicado a la vista actual, sin selector de apariencia ni animaciones: el
-selector es material del corte B.
+Contrato visual del producto (RF-85 a RF-89, RNF-02, RNF-19). La fuente única de
+tokens y tipografías es `src/interfaz/tema.css`; este documento la explica y
+registra las decisiones que afectan a terceros. Este corte materializa el layout
+de escritorio y móvil, el selector de apariencia, la iconografía, los tooltips,
+el indicador de progreso, la celebración y el movimiento; la persistencia de la
+apariencia queda declarada para tk-7.
 
 ## Identidad
 
@@ -29,15 +30,23 @@ Mecanismo en `src/interfaz/tema.css`:
 2. `@media (prefers-color-scheme: dark)` aplica el modo oscuro cuando el sistema
    lo prefiere.
 3. El atributo `data-theme="dark"` o `data-theme="light"` en `<html>` **fuerza**
-   un modo e ignora la preferencia del sistema. Es el punto de apoyo del
-   selector de apariencia del corte B y de las pruebas.
+   un modo e ignora la preferencia del sistema.
 
-No hay JavaScript de tema ni parpadeo en la primera carga: el navegador resuelve
-la preferencia antes de pintar. El bloque oscuro está declarado dos veces (media
-query y atributo) porque CSS no permite reutilizar un grupo de declaraciones;
-`src/interfaz/tema.test.ts` comprueba que ambos bloques no divergen. La propiedad
-`color-scheme` se declara por tema y en `index.html` para que los controles
-nativos acompañen.
+El **selector de apariencia** de la cabecera es un único botón con icono de sol o
+luna. Al pulsarlo, `App.vue` escribe `data-theme` en `<html>` y el cambio es
+inmediato: no recarga, no hay JavaScript de tema en la carga inicial y no se usa
+`localStorage` (la persistencia es material de tk-7). Si no hay tema forzado, el
+icono y el nombre accesible reflejan la preferencia del sistema; `matchMedia` se
+consulta con guarda porque jsdom no lo implementa. No hay opción explícita
+«sistema»: una vez elegido un modo, el botón alterna entre claro y oscuro.
+Limitación declarada: si el sistema cambia de modo con la página abierta y no hay
+tema forzado, el CSS reacciona pero el icono no se reevalúa hasta recargar.
+
+No hay parpadeo en la primera carga: el navegador resuelve la preferencia antes
+de pintar. El bloque oscuro está declarado dos veces (media query y atributo)
+porque CSS no permite reutilizar un grupo de declaraciones; `src/interfaz/tema.test.ts`
+comprueba que ambos bloques no divergen. La propiedad `color-scheme` se declara
+por tema y en `index.html` para que los controles nativos acompañen.
 
 ## Tokens
 
@@ -68,6 +77,13 @@ Tokens compartidos por ambos modos:
 |---|---|
 | `--lexi-fuente-interfaz` | `"Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` |
 | `--lexi-fuente-letras` | `"Inconsolata", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` |
+| `--lexi-duracion-micro` | `150ms` (estados: resaltado de celdas, hover, tooltips) |
+| `--lexi-duracion-entrada` | `220ms` (progreso y entrada de la celebración) |
+| `--lexi-curva-suave` | `cubic-bezier(0.22, 1, 0.36, 1)` (llegadas sin rebote) |
+
+Los tokens de duración viven en `:root` y no dependen del tema. Con
+`prefers-reduced-motion: reduce`, `tema.css` los reduce a `0.01ms`; todo el
+movimiento que los consume termina de inmediato sin usar `!important`.
 
 La paleta de encontradas son cuatro tonos de matiz distinta para distinguir
 palabras vecinas. La vista actual aplica el tono 1 a toda celda encontrada
@@ -79,7 +95,7 @@ información, sin inventar estado en la interfaz.
 
 Estrategia: **entrega local sin CDN** (RF-90), con `@font-face`, `font-display:
 swap` y pilas de respaldo del sistema. Fira Sans viste la interfaz; Inconsolata
-viste las letras del tablero y los futuros indicadores numéricos.
+viste las letras del tablero, las palabras del panel y la cifra del progreso.
 
 | Familia | Pesos | Ficheros (`public/fonts/`) | Tamaño |
 |---|---|---|---|
@@ -113,12 +129,12 @@ externo; el logotipo y el favicon son originales del proyecto.
 
 ## Contraste
 
-Criterio WCAG 2.2 AA: 4.5:1 para texto normal. Las parejas se prueban sobre los
-hexadecimales reales de `tema.css` con la utilidad `src/interfaz/contraste.ts`
-(luminancia relativa y relación de contraste) en `src/interfaz/tema.test.ts`.
-No se usa la excepción de 3:1 para texto grande, y el indicador de foco —no
-textual, al que bastaría 3:1— también supera 4.5:1. Umbral aplicado: 4.5:1 sin
-excepciones.
+Criterio WCAG 2.2 AA: 4.5:1 para texto normal y 3:1 para elementos gráficos
+necesarios. Las parejas se prueban sobre los hexadecimales reales de
+`tema.css` con la utilidad `src/interfaz/contraste.ts` (luminancia relativa y
+relación de contraste) en `src/interfaz/tema.test.ts`. No se usa la excepción de
+3:1 para texto grande, y el indicador de foco —no textual, al que bastaría
+3:1— también supera 4.5:1.
 
 Medición observada (claro / oscuro):
 
@@ -126,6 +142,8 @@ Medición observada (claro / oscuro):
 |---|---|---|
 | Texto primario sobre fondo | 13.82 | 15.96 |
 | Texto secundario sobre fondo | 6.52 | 9.16 |
+| Texto primario sobre superficie del panel | 12.44 | 14.20 |
+| Texto secundario sobre superficie del panel | 5.87 | 8.15 |
 | Letras sobre superficie del tablero | 10.92 | 13.10 |
 | Encontrada 1 sobre superficie | 5.48 | 11.20 |
 | Encontrada 2 sobre superficie | 5.00 | 9.92 |
@@ -134,37 +152,170 @@ Medición observada (claro / oscuro):
 | Provisional sobre superficie | 5.85 | 12.68 |
 | Foco sobre fondo | 6.14 | 11.16 |
 | Foco sobre superficie | 5.53 | 9.93 |
+| Relleno de progreso sobre su pista (gráfico, 3:1) | 4.13 | 7.78 |
 
 La superficie del tablero se separa del fondo por tono, no por contraste de
 texto (1.11:1), de forma deliberadamente contenida para no competir con las
-letras.
+letras. El relleno del progreso usa `--lexi-encontrada-1` sobre una pista
+`--lexi-borde`: supera 3:1 (umbral de elementos gráficos) y la cifra textual
+aporta el mismo dato sin depender del color.
+
+## Layout (RF-85, RF-86)
+
+Decisión: **CSS Grid con una única media query**, no container queries. La
+composición depende del ancho de la ventana (es una aplicación de página
+completa, no un panel embebido en contenedores distintos), así que un umbral
+`min-width: 54rem` basta y evita la complejidad de declarar contenedores
+nombrados.
+
+- **Estructura:** `header.cabecera` (logotipo y selector de apariencia),
+  `section.zona-tablero` (título y descripción de categoría, tablero y control
+  de nueva partida) y `aside.panel` (progreso y palabras objetivo). El orden del
+  documento es cabecera → categoría → tablero → controles → panel, que es el
+  orden de lectura y de tabulación en ambas composiciones.
+- **Escritorio (≥ 54rem):** `.juego` usa
+  `grid-template-columns: minmax(0, 1fr) minmax(0, 19rem)`. El tablero es el
+  elemento protagonista (hasta 34rem) y el panel queda a la derecha, con
+  `position: sticky` para acompañar sin competir. La «Nueva partida» ocupa el
+  ancho del tablero bajo él.
+- **Móvil (< 54rem, incluido 320 px):** una sola columna en el mismo orden:
+  categoría, tablero, control y panel. La lista de palabras pasa a rejilla
+  compacta (`repeat(auto-fit, minmax(7.5rem, 1fr))`); el resto de la lista es
+  una columna.
+- **Sin desbordamiento horizontal:** columnas `minmax(0, 1fr)`, `min-width: 0`
+  en los hijos de rejilla, tablero `width: 100%` con `max-width`, palabras con
+  `overflow-wrap: anywhere`, relleno de página `clamp(1rem, 3vw, 2rem)` y
+  tooltips limitados a `min(16rem, calc(100vw - 2rem))`. No se usa
+  `overflow-x: hidden` como parche: ocultaría el defecto en vez de corregirlo.
+  Los botones mantienen 44 px de alto mínimo.
+
+## Iconografía (RF-87)
+
+`src/interfaz/Icono.vue` es el componente reutilizable de iconos en línea:
+retícula de 24, trazo de `1.75` con extremos redondos, `stroke="currentColor"`
+(hereda el color del texto y del tema), `fill="none"`, `aria-hidden="true"` y
+`focusable="false"`. El nombre accesible vive en el control que lo contiene; el
+icono nunca añade una segunda etiqueta ni foco.
+
+| Nombre | Uso | Geometría |
+|---|---|---|
+| `nueva` | Control de nueva partida | Flecha circular (reinicio) |
+| `claro` | Selector con tema oscuro activo | Sol (acción: pasar a claro) |
+| `oscuro` | Selector con tema claro activo | Luna (acción: pasar a oscuro) |
+| `encontrada` | Palabra resuelta en el panel | Marca de verificación |
+
+Tamaño: `1.25rem` por defecto; `1rem` en la lista de palabras. El logotipo
+conserva su geometría propia de 32×32 y no forma parte del catálogo funcional.
+
+## Tooltips (RF-88)
+
+Decisión: **tooltips CSS sin JavaScript**. Cada control vive en un contenedor
+`.control` con `position: relative`; el botón referencia con
+`aria-describedby` un `span role="tooltip"` hermano. El tooltip se muestra en
+`:hover` y en `:focus-within` (teclado y foco programático), con transición de
+`opacity` de 150 ms y `pointer-events: none`; con reduce, la transición se
+anula. Su texto **explica** la acción («Cambia la apariencia entre el modo claro
+y el oscuro», «Genera una partida nueva con otras palabras»), no repite el
+nombre accesible.
+
+Controles cubiertos: nueva partida y selector de apariencia. Límite conocido: en
+pantallas táctiles no existe hover; el nombre accesible (`aria-label` en el
+selector) o la etiqueta visible («Nueva partida») garantizan que el tooltip no
+sea la única fuente. El tooltip tampoco es el nombre accesible.
+
+## Progreso (RF-89)
+
+Dos lecturas del mismo dato, derivadas solo de
+`encontradas.length / objetivos.length`:
+
+- **Textual:** «2 de 6 palabras», con la cifra en Inconsolata y
+  `aria-live="polite"` para anunciar el avance.
+- **Gráfica:** `div[role="progressbar"]` con `aria-labelledby` del texto,
+  `aria-valuemin=0`, `aria-valuemax=objetivos.length` y
+  `aria-valuenow=encontradas.length`. El relleno se pinta con
+  `transform: scaleX(proporción)` desde el borde izquierdo: mueve una propiedad
+  del compositor, no `width`, y transita 220 ms.
+
+Colores: relleno `--lexi-encontrada-1` sobre pista `--lexi-borde` (4.13:1 en
+claro, 7.78:1 en oscuro). No se muestran tiempo ni puntuación en este corte
+(excluidos con tk-7).
+
+## Celebración (RF-88)
+
+Cuando `encontradas.length === objetivos.length` aparece un **diálogo no modal**
+(`role="dialog"`, `aria-labelledby`/`aria-describedby`, `tabindex="-1"`) sobre un
+velo `color-mix` del fondo al 84 %. No atrapa el foco: el fondo sigue siendo
+alcanzable con Tab y no se bloquea la lectura del tablero.
+
+- Contenido: rótulo «Completada», título «¡Partida completada!», texto con el
+  número de palabras y dos acciones: **Nueva partida** (regenera con
+  `crearPartidaInicial`, limpia la selección y devuelve el foco al control
+  estable) y **Ver el tablero** (descarta la celebración sin reiniciar y
+  devuelve el foco al tablero).
+- Foco: un watcher sobre «completada» enfoca la sección tras el render; el
+  usuario de teclado oye el título y puede actuar sin buscar el control.
+- Movimiento: entrada de 220 ms con `opacity`, `translateY(8px)` y
+  `scale(0.98)` en el panel (compositor). Con reduce: sin animación, estado
+  final directo.
+
+## Movimiento (RF-88)
+
+Tokens: `--lexi-duracion-micro` (150 ms), `--lexi-duracion-entrada` (220 ms) y
+`--lexi-curva-suave`. Inventario y propósito:
+
+| Movimiento | Disparador | Propósito | Técnica |
+|---|---|---|---|
+| Resaltado de celda (`fill`) | Selección provisional o encontrada | Confirmar que la celda entró en la selección | Transición CSS de `fill`, 150 ms |
+| Relleno de progreso (`transform`) | Cambio de encontradas | Mostrar avance sin saltos | `scaleX`, 220 ms |
+| Hover/foco de controles y tooltips | Puntero o foco | Feedback de que el control responde | Color/opacidad, 150 ms |
+| Entrada de la celebración | Partida completada | Separar el cierre del juego en curso | `opacity`/`transform`, 220 ms |
+
+Sin bucles, sin animaciones ambientales y sin geometría animada; ninguna
+información depende del movimiento. Con `prefers-reduced-motion: reduce`, los
+tokens de duración caen a `0.01ms` en `tema.css` y `App.vue` declara además
+`transition: none` y `animation: none` para celdas, progreso, tooltips y
+celebración: la versión reducida es estática y sigue siendo legible y operable.
 
 ## Aplicación
 
-- `src/interfaz/tema.css` importa desde `src/main.ts`.
+- `src/interfaz/tema.css` importa desde `src/main.ts` y es la fuente de tokens,
+  tipografías, reinicio mínimo (`box-sizing`, `body` sin margen) y reducción de
+  movimiento.
 - `src/interfaz/App.vue` conserva `<style scoped>` y toma todos los colores de
-  `var(--lexi-…)`; el `background` del tablero, el foco, las letras, encontradas,
-  provisional, cursor y la cabecera con logotipo están tokenizados.
-- `index.html` declara `icon`, `color-scheme` y las precargas de fuente.
-- Sin cambios de interacción ni de comportamiento: la vista sigue derivando del
-  estado de dominio (RF-34).
+  `var(--lexi-…)`; ninguna vista escribe hexadecimales ni valores de tema.
+- `src/interfaz/Icono.vue` centraliza la iconografía funcional.
+- `src/interfaz/partida-inicial.ts` exporta la categoría de arranque
+  (`CATEGORIA_INICIAL`) para que título e identidad del diccionario no diverjan.
+- `index.html` declara `icon`, `color-scheme` y las precargas de fuente. El
+  selector de apariencia no persiste: no hay `localStorage` ni cookie.
 
 ## Verificación
 
 Ejecutado el 2026-12-07:
 
 - `npm run typecheck`: sin errores.
-- `npm run test`: 245 pruebas en 11 ficheros, todas verdes (220 previas y 25 del
-  sistema de diseño: 20 de contraste, consistencia de tokens, mecanismo de tema,
-  ausencia de hexadecimales en `App.vue` y cabecera con logotipo).
+- `npm run test`: 265 pruebas en 12 ficheros, todas verdes (245 previas + 14 de
+  `App.vistas.test.ts` + 6 nuevas de contraste en `tema.test.ts`: 2 parejas
+  textuales × 2 modos y el relleno de progreso × 2 modos).
 - `npm run lint`: Biome sin diagnósticos.
 - `grep -rnE '#[0-9a-fA-F]{3,8}\b' src/interfaz/App.vue`: sin resultados.
-- Logotipo y favicon son SVG; el tablero no incorpora raster.
+- Las 23 pruebas de interacción del tablero siguen intactas: no cambió ningún
+  selector ni el comportamiento de puntero y teclado.
+- Comprobaciones del corte B: cambio de `data-theme` y reacción de la etiqueta;
+  panel y progreso derivados del estado; celebración con foco, descarte y
+  reinicio; tooltips con `role="tooltip"` y `aria-describedby`; iconos SVG
+  decorativos con `currentColor`; media query de reduce en `tema.css` y
+  alternativa estática en `App.vue`.
+- **320 px:** la prueba comprueba la estructura y las reglas CSS (columnas
+  `minmax(0, 1fr)`, `width: 100%`, `min-width: 0`, sin anchos fijos mayores que
+  el viewport y sin `overflow-x: hidden`). jsdom no calcula layout, así que la
+  ausencia real de desbordamiento no se mide aquí.
 
-Límite declarado: **validación visual pendiente**. No hay navegador ni captura
-disponible en este entorno; el contraste es una medición programática, no una
-inspección del render, y la revisión visual en navegador real sigue siendo
-necesaria para el cierre de la identidad.
+Límite declarado: **validación visual pendiente**. No se abrió un navegador
+(la herramienta de render exige confirmación explícita y no se dispuso de ella);
+el contraste es una medición programática, no una inspección del render, y la
+revisión visual en navegador real —incluidos 320 px y reduce on/off— sigue
+siendo necesaria para el cierre.
 
 ## Gobierno
 
@@ -173,5 +324,8 @@ necesaria para el cierre de la identidad.
 - Un cambio de paleta exige actualizar `tema.css`, la tabla de este documento y
   volver a ejecutar `npm run test`; la prueba de contraste es la puerta.
 - Añadir una pareja de colores a la interfaz exige añadirla a la prueba.
+- Un movimiento nuevo consume los tokens de duración y curva, declara su
+  alternativa con reduce y se añade al inventario de este documento.
 - La paleta de encontradas se aplica por palabra cuando el estado la exponga;
   hasta entonces, la vista usa el tono 1.
+- La persistencia de la apariencia queda fuera de este contrato (tk-7).

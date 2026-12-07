@@ -9,7 +9,8 @@ import { crearEstadoPartida } from "../dominio/partida.ts";
 import { DIRECCIONES_OCHO, generar } from "../motor/index.ts";
 
 const ALFABETO = [..."ABCDEFGHIJKLMNÑOPQRSTUVWXYZ"];
-const CATEGORIA = "animales";
+/** Categoría de arranque y su nombre visible, una sola fuente para ambas cosas. */
+export const CATEGORIA_INICIAL = { id: "animales", nombre: "Animales" } as const;
 const IDIOMA = "es";
 const FILAS = 10;
 const COLUMNAS = 10;
@@ -19,7 +20,7 @@ const LONGITUD_MAXIMA = 6;
 const SEMILLA_INICIAL = 1;
 
 export function crearPartidaInicial(): EstadoPartida {
-  const diccionario = obtenerDiccionario(CATEGORIA, IDIOMA);
+  const diccionario = obtenerDiccionario(CATEGORIA_INICIAL.id, IDIOMA);
   const palabras = diccionario.palabras
     .filter((palabra) => palabra.longitud >= LONGITUD_MINIMA && palabra.longitud <= LONGITUD_MAXIMA)
     .slice(0, PALABRAS)

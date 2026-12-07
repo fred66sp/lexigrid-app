@@ -52,6 +52,8 @@ const temaOscuroMedia = exigirBloque(bloques, SELECTOR_OSCURO_MEDIA);
 const PAREJAS: ReadonlyArray<readonly [string, string, string]> = [
   ["texto primario sobre fondo", "--lexi-texto", "--lexi-fondo"],
   ["texto secundario sobre fondo", "--lexi-texto-suave", "--lexi-fondo"],
+  ["texto primario sobre la superficie del panel", "--lexi-texto", "--lexi-superficie"],
+  ["texto secundario sobre la superficie del panel", "--lexi-texto-suave", "--lexi-superficie"],
   ["letras del tablero sobre su superficie", "--lexi-letra", "--lexi-superficie"],
   ["encontrada 1 sobre la superficie del tablero", "--lexi-encontrada-1", "--lexi-superficie"],
   ["encontrada 2 sobre la superficie del tablero", "--lexi-encontrada-2", "--lexi-superficie"],
@@ -86,6 +88,21 @@ describe("contraste WCAG 2.2", () => {
         expect(relacion, `${descripcion}: ${relacion.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
       });
     }
+  }
+});
+
+describe("contraste de elementos gráficos (WCAG 2.2, 1.4.11)", () => {
+  for (const [modo, bloque] of [
+    ["claro", temaClaro],
+    ["oscuro", temaOscuro],
+  ] as const) {
+    it(`${modo}: el relleno de progreso destaca sobre su pista`, () => {
+      const relacion = relacionContraste(
+        tokens(bloque, "--lexi-encontrada-1"),
+        tokens(bloque, "--lexi-borde"),
+      );
+      expect(relacion, `relleno: ${relacion.toFixed(2)}:1`).toBeGreaterThanOrEqual(3);
+    });
   }
 });
 

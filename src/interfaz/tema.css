@@ -53,6 +53,10 @@
 :root {
   --lexi-fuente-interfaz: "Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --lexi-fuente-letras: "Inconsolata", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Movimiento: micro para estados (120–200 ms) y entrada breve (RF-88). */
+  --lexi-duracion-micro: 150ms;
+  --lexi-duracion-entrada: 220ms;
+  --lexi-curva-suave: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Modo claro: fondos cálidos y acentos verdes. */
@@ -118,8 +122,27 @@
   --lexi-logo-acento: #5eead4;
 }
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 body {
+  margin: 0;
   background: var(--lexi-fondo);
   color: var(--lexi-texto);
   font-family: var(--lexi-fuente-interfaz);
+}
+
+/*
+ * Red de seguridad de movimiento (RF-88): con reduce activo, los tokens de
+ * duración caen a cero y toda transición o animación que los consuma termina
+ * de inmediato. App.vue añade además su alternativa estática explícita.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --lexi-duracion-micro: 0.01ms;
+    --lexi-duracion-entrada: 0.01ms;
+  }
 }
