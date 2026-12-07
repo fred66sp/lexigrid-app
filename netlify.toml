@@ -1,0 +1,44 @@
+# LEXIGRID — despliegue estático en Netlify (RF-91, RF-94).
+# No hay backend, funciones ni servicios externos: solo la carpeta dist.
+# Publicar exige autorización expresa del PO (ADR-003).
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Aplicación de una sola página: cualquier ruta desconocida sirve el índice.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Assets y fuentes con hash: cache inmutable de un año.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/fonts/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# El índice y el service worker se revalidan en cada carga.
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Content-Type = "application/manifest+json"

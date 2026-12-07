@@ -17,7 +17,9 @@ export type NombreIcono =
   | "reanudar"
   | "abandonar"
   | "progreso"
-  | "desafio";
+  | "desafio"
+  | "descargar"
+  | "imprimir";
 
 export default defineComponent({
   name: "IconoInterfaz",
@@ -81,6 +83,16 @@ export default defineComponent({
     <template v-else-if="nombre === 'desafio'">
       <rect x="3" y="5" width="18" height="16" rx="2" />
       <path d="M3 10h18M8 3v4M16 3v4" />
+    </template>
+    <template v-else-if="nombre === 'descargar'">
+      <path d="M12 3v12" />
+      <path d="M7 11l5 5 5-5" />
+      <path d="M4 20h16" />
+    </template>
+    <template v-else-if="nombre === 'imprimir'">
+      <path d="M7 9V3h10v6" />
+      <rect x="3" y="9" width="18" height="8" rx="2" />
+      <path d="M7 17h10v4H7z" />
     </template>
   </svg>
 </template>

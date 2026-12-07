@@ -56,3 +56,8 @@ export function trayectoriaRecta(desde: Coordenada, hasta: Coordenada): Coordena
 export function mismaCelda(a: Coordenada, b: Coordenada): boolean {
   return a.fila === b.fila && a.columna === b.columna;
 }
+
+/** Centro de la letra dentro de la celda: misma geometría para la vista y la exportación (RF-80). */
+export function posicionDeLetra(fila: number, columna: number): { x: number; y: number } {
+  return { x: columna + 0.5, y: fila + 0.7 };
+}

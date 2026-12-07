@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "LEXIGRID",
+  "short_name": "LEXIGRID",
+  "description": "Sopa de letras web, local y sin servidor.",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fbf7f0",
+  "theme_color": "#1d2b24",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

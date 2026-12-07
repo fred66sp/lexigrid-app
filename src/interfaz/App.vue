@@ -24,6 +24,8 @@ import {
   revelarPalabra,
   usarPista,
 } from "../dominio/partida.ts";
+import type { VarianteImpresion } from "../exportacion/index.ts";
+import { hojaImpresion, svgAutonomo } from "../exportacion/index.ts";
 import { DIRECCIONES_OCHO, esErrorGeneracion, generar } from "../motor/index.ts";
 import type { Colocacion, Coordenada, Direccion, Partida } from "../motor/tipos.ts";
 import type { Almacen, Instantanea } from "../persistencia/index.ts";
@@ -50,7 +52,7 @@ import {
   PUNTOS_POR_SOLUCION,
 } from "../progresion/index.ts";
 import { crearAlmacenLocal } from "./almacen-local.ts";
-import { celdaDePunto, mismaCelda, trayectoriaRecta } from "./coordenadas.ts";
+import { celdaDePunto, mismaCelda, posicionDeLetra, trayectoriaRecta } from "./coordenadas.ts";
 import Icono from "./Icono.vue";
 import { CATEGORIA_INICIAL, configuracionPartidaInicial, crearPartidaInicial } from "./partida-inicial.ts";
 import type { ReproductorSonido } from "./sonido.ts";
@@ -231,6 +233,8 @@ export default defineComponent({
       historial: [] as readonly RegistroPartida[],
       logrosDesbloqueados: [] as readonly Logro[],
       progresionAbierta: false,
+      /** Variante impresa elegida; null mantiene el documento sin hoja oculta. */
+      varianteImpresion: null as VarianteImpresion | null,
     };
   },
   created() {
@@ -287,6 +291,14 @@ export default defineComponent({
           (encontrada) => encontrada.textoNormalizado === objetivo.textoNormalizado,
         ),
       }));
+    },
+    /** Hoja imprimible del estado actual; oculta en pantalla, visible al imprimir (RF-81/82). */
+    hojaImpresionHtml(): string {
+      if (!this.varianteImpresion) return "";
+      return hojaImpresion(this.estado, this.varianteImpresion, {
+        titulo: `${this.t.marca} · ${this.categoria.nombre}`,
+        lista: this.t.palabras,
+      });
     },
     esOscuro(): boolean {
       return this.tema ? this.tema === "dark" : sistemaPrefiereOscuro();
@@ -1003,6 +1015,8 @@ export default defineComponent({
     encontrada(fila: number, columna: number): boolean {
       return esCeldaEncontrada(this.estado, { fila, columna });
     },
+    /** Geometría compartida con la exportación (RF-80); expuesta a la plantilla. */
+    posicionDeLetra,
     esPista(fila: number, columna: number): boolean {
       return this.pistaCelda?.fila === fila && this.pistaCelda.columna === columna;
     },
@@ -1032,6 +1046,28 @@ export default defineComponent({
       // El foco estaba en la celebración, que desaparece: vuelve al control estable.
       await this.$nextTick();
       (this.$refs.botonNueva as HTMLButtonElement | undefined)?.focus();
+    },
+    /** Descarga el SVG autónomo del estado actual (RF-80, RF-83). */
+    exportarSvg() {
+      const contenido = svgAutonomo(this.estado, {
+        titulo: `${this.t.marca} · ${this.categoria.nombre}`,
+        lista: this.t.palabras,
+      });
+      const url = URL.createObjectURL(new Blob([contenido], { type: "image/svg+xml" }));
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = `lexigrid-${this.categoria.id}.svg`;
+      document.body.append(enlace);
+      enlace.click();
+      enlace.remove();
+      // La descarga ya está en marcha; se libera en el siguiente turno del bucle.
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    },
+    /** Monta la hoja de impresión de la variante y abre el diálogo del navegador (RF-81/82). */
+    async imprimir(variante: VarianteImpresion) {
+      this.varianteImpresion = variante;
+      await this.$nextTick();
+      window.print();
     },
     async verTablero() {
       this.descartada = true;
@@ -1293,8 +1329,8 @@ export default defineComponent({
                 pista: esPista(indiceFila, indiceColumna),
                 cursor: cursor.fila === indiceFila && cursor.columna === indiceColumna,
               }"
-              :x="indiceColumna + 0.5"
-              :y="indiceFila + 0.7"
+              :x="posicionDeLetra(indiceFila, indiceColumna).x"
+              :y="posicionDeLetra(indiceFila, indiceColumna).y"
               text-anchor="middle"
               font-size="0.7"
             >
@@ -1319,6 +1355,22 @@ export default defineComponent({
             </span>
           </div>
         </div>
+
+        <fieldset class="controles-exportacion">
+          <legend class="visualmente-oculto">{{ t.seccionExportacion }}</legend>
+          <button class="boton" type="button" @click="exportarSvg">
+            <Icono nombre="descargar" />
+            <span>{{ t.exportarSvg }}</span>
+          </button>
+          <button class="boton" type="button" @click="imprimir('sin-solucion')">
+            <Icono nombre="imprimir" />
+            <span>{{ t.imprimirSinSolucion }}</span>
+          </button>
+          <button class="boton" type="button" @click="imprimir('con-solucion')">
+            <Icono nombre="imprimir" />
+            <span>{{ t.imprimirConSolucion }}</span>
+          </button>
+        </fieldset>
 
         <div class="controles-gestion">
           <div v-if="seleccionable" class="control">
@@ -1474,6 +1526,9 @@ export default defineComponent({
       {{ anuncioFin }}
     </p>
   </main>
+
+  <!-- Hoja de impresión oculta en pantalla; su propio estilo la muestra en @media print. -->
+  <div v-if="hojaImpresionHtml" class="hoja-impresion" v-html="hojaImpresionHtml"></div>
 
   <section
     v-if="configuracionAbierta"
@@ -1936,14 +1991,16 @@ export default defineComponent({
 }
 
 .controles-gestion,
-.controles-ayuda {
+.controles-ayuda,
+.controles-exportacion {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }
 
-.controles-ayuda {
+.controles-ayuda,
+.controles-exportacion {
   min-width: 0;
   margin: 0;
   padding-top: 0.25rem;

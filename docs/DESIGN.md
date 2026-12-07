@@ -590,6 +590,102 @@ el contraste es una medición programática, no una inspección del render, y la
 revisión visual en navegador real —incluidos 320 px y reduce on/off— sigue
 siendo necesaria para el cierre.
 
+## Exportación, impresión, PWA y build (2026-12-08)
+
+### Exportación e impresión (RF-80 a RF-84, C-09, D-19)
+
+- `src/exportacion/index.ts` es puro respecto de Vue, DOM y almacenamiento:
+  recibe el mismo `EstadoPartida` que representa la vista y devuelve cadenas.
+- `posicionDeLetra` en `src/interfaz/coordenadas.ts` es la geometría única de la
+  letra (`x = columna + 0.5`, `y = fila + 0.7`); la vista y la exportación la
+  comparten para que no puedan divergir. Las letras se emiten como `<text>` con
+  `text-anchor="middle"` y `font-size="0.7"`, igual que en el tablero.
+- `svgAutonomo` produce un SVG con declaración XML, `xmlns` y un `<style>`
+  embebido; no usa `href`, `src`, `url()`, `@import` ni fuentes externas. La
+  lista de palabras objetivo se dibuja a la derecha del tablero (RF-83). La
+  paleta es una instantánea del tema claro porque un fichero autónomo no puede
+  leer las variables de `tema.css`; es el único lugar que duplica esos valores y
+  su pareja con el tema está cubierta por las pruebas de exportación.
+- La versión con solución añade una `<line>` por colocación real entre el centro
+  de `inicio` y el de `fin`; la variante sin solución no emite ni un atributo de
+  esas colocaciones. Ambas comparten tablero y lista y solo difieren en esas
+  líneas (C-09).
+- La vista descarga el SVG con `Blob` + `a[download]` y nombre
+  `lexigrid-<categoría>.svg`; no interviene ningún servicio.
+- Impresión (D-19): el botón correspondiente monta una hoja en el documento con
+  un `<style>` propio (`.lexi-hoja { display: none; }` y `@media print` con
+  `body * { visibility: hidden }`, la hoja visible y `@page`), espera al
+  siguiente ciclo y llama a `window.print()`. La hoja no existe en el DOM hasta
+  que se imprime, de modo que pantalla y exportación no comparten vista.
+- Neutralización (RNF-29): todo texto interpolado en el SVG y en la hoja pasa
+  por escapado de `&`, `<`, `>` y `"`.
+
+### PWA offline (RF-92, RF-93)
+
+- Se descarta `vite-plugin-pwa`: una dependencia más y su configuración pesan
+  más que el requisito. `public/sw.js` manual (~70 líneas) cubre el shell.
+- Estrategia sin backend: en `install` se precargan las rutas fijas (índice,
+  manifiesto, favicon y las cinco fuentes) y se lee el `index.html` construido
+  para descubrir con una expresión regular los assets con hash de `/assets/`,
+  que se añaden a la caché. En `activate` se borran cachés de versiones
+  anteriores y se toma el control de las pestañas. En `fetch`, las navegaciones
+  van primero a la red y actualizan el índice cacheado, con respaldo offline;
+  el resto de recursos propios es cache-first y se rellena con la primera
+  respuesta de red correcta. Las navegaciones primero por red hacen que un
+  build nuevo llegue aunque el `sw.js` no cambie de bytes. No hay peticiones a
+  otros orígenes. La caché de assets con hash puede acumular versiones
+  anteriores; no rompe el offline.
+- Límite declarado: el service worker solo se registra en producción
+  (`import.meta.env.PROD`) para no interferir con el recambio en caliente.
+- `public/manifest.webmanifest` declara nombre, `start_url`, `scope`, modo
+  `standalone`, colores de fondo y tema e icono. El icono es
+  `/favicon.svg` (`sizes: "any"`, `image/svg+xml`), la misma identidad del
+  logotipo y sin raster del tablero (RNF-05). No se generan PNG 192/512: algunos
+  motores exigen PNG para ofrecer la instalación, pero no para el uso offline
+  de RF-93; si se necesita el aviso de instalación se añadirán con un script
+  propio sin tocar el tablero.
+- `src/main.ts` registra `/sw.js` tras `load` y solo en el build; `index.html`
+  enlaza el manifiesto y declara `theme-color`.
+
+### Build y despliegue (RF-91, RF-94)
+
+- `npm run build` ejecuta `vue-tsc --noEmit` y `vite build` y produce `dist/`
+  estático con `index.html`, `assets/`, `fonts/`, `favicon.svg`,
+  `manifest.webmanifest` y `sw.js`.
+- `netlify.toml` fija `npm run build`, `publish = "dist"`, Node 22, la regla SPA
+  `/* → /index.html 200` y cabeceras: inmutable para `/assets/*` y `/fonts/*`,
+  `no-cache` para índice, service worker y manifiesto, con su tipo MIME. No hay
+  funciones, backend ni redirecciones externas; publicar exige autorización del
+  PO (ADR-003), por lo que este corte no despliega nada.
+
+### Verificación de este corte (2026-12-08)
+
+- `npm run typecheck`: sin errores.
+- `npm run test`: 408 pruebas en 29 ficheros, todas verdes (389 previas + 9 de
+  exportación + 5 de la vista de exportación + 5 de PWA).
+- `npm run lint`: Biome sin diagnósticos.
+- RF-84: las pruebas comparan, contra el `EstadoPartida`, cada letra con su
+  fila y columna, `x`/`y`, la lista completa y las colocaciones con `inicio` y
+  `fin` (variante con solución). El SVG declara XML y no contiene `href`, `src`,
+  `url(` ni `@import`; su único `http://` es el `xmlns` obligatorio.
+- RF-81/82/83: la variante sin solución no emite líneas ni `data-palabra`; la
+  variante con solución emite una línea por colocación; ambas incluyen todas las
+  palabras. Quitar las líneas de la variante con solución reproduce byte a byte
+  la variante sin solución (C-09).
+- Hoja de impresión: oculta con `display: none` en pantalla, visible en
+  `@media print` con `visibility`, y ausente del DOM hasta que se pulsa
+  imprimir; el clic llama a `window.print()` (sustituido en jsdom).
+- PWA: manifiesto válido y enlazado desde el índice; el service worker contiene
+  precarga, cache-first de assets, navegación primero por red con respaldo del
+  índice, `skipWaiting`, `clients.claim`, sin URLs externas.
+- RF-94 observado: `npm run build` genera 2 assets y copia manifiesto, service
+  worker, favicon y fuentes a `dist/`; el patrón de precarga del SW descubre los
+  dos assets reales del índice construido (un JS y un CSS). `npx vite preview --port 4173` sirvió `/`, `/sw.js`,
+  `/manifest.webmanifest` y una ruta profunda con 200.
+- Límite declarado: el offline real en navegador (red cortada tras la primera
+  carga) no se ha ejecutado en este corte; la comprobación es estructural más
+  `vite preview`, no una verificación de Playwright.
+
 ## Gobierno
 
 - Los valores de `tema.css` son el contrato; no se copian a otros ficheros ni se
