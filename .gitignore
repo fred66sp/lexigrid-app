@@ -1,0 +1,44 @@
+# lexigrid-app — ignore rules
+
+# --- Ruido de SO --------------------------------------------------------------
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+# --- Editor e IDE -------------------------------------------------------------
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# --- Dependencias de Node ------------------------------------------------------
+**/node_modules/
+
+# --- Artefactos de build --------------------------------------------------------
+dist/
+coverage/
+.vite/
+
+# --- Estado local de herramientas de IA ----------------------------------------
+.atl/
+.agent-memory/
+.codegraph/
+.explanations/
+.impeccable/
+.pi/
+.skills/
+
+# --- Tablero tasks-ai -----------------------------------------------------------
+.tasks-ai/tasks.db
+.tasks-ai/tasks.db-wal
+.tasks-ai/tasks.db-shm
+.tasks-ai/bin/
+.tasks-ai/extensions/
+.run/
+
+# --- Secretos y ficheros con claves ---------------------------------------------
+*.pem
+*.key
+.env
+.env.*
