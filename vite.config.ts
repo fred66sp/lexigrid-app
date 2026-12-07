@@ -1,7 +1,7 @@
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vitest/config";
 
-// La configuración de pruebas vive aquí porque Vitest comparte la pila de Vite.
+// Vitest comparte esta configuración; las pruebas de interfaz declaran jsdom en su cabecera.
 export default defineConfig({
   plugins: [vue()],
   test: {
