@@ -7,7 +7,7 @@ import type { NivelDificultad } from "../dificultad/niveles.ts";
 import { NIVELES, parametrosDeNivel } from "../dificultad/niveles.ts";
 import type { EntradaRechazada, MotivoEntrada } from "../dificultad/personalizacion.ts";
 import { configuracionPersonalizada } from "../dificultad/personalizacion.ts";
-import type { EstadoPartida, ModoJuego, MotivoAyuda } from "../dominio/partida.ts";
+import type { EstadoPartida, ModoJuego, MotivoAyuda, Trayectoria } from "../dominio/partida.ts";
 import {
   abandonarPartida,
   cancelarSeleccion,
@@ -224,6 +224,9 @@ export default defineComponent({
       partidaRegistrada: false,
       pistaCelda: null as Coordenada | null,
       avisoAyuda: "",
+      /** Mensajes de la región viva: hallazgo o error, y fin de partida. */
+      anuncio: "",
+      anuncioFin: "",
       avisoDatos: false,
       historial: [] as readonly RegistroPartida[],
       logrosDesbloqueados: [] as readonly Logro[],
@@ -462,16 +465,33 @@ export default defineComponent({
       }
       this.detenerTemporizador();
       this.reproductor?.reproducir("fin");
+      this.anuncioFin = interpolar(this.t.anuncioFinCompletada, {
+        n: this.numEncontradas,
+        total: this.totalObjetivos,
+      });
       // RF-88: el resumen recibe el foco para anunciarse y poder actuar con teclado.
       await this.$nextTick();
       (this.$refs.celebracion as HTMLElement | undefined)?.focus();
     },
     numEncontradas(ahora: number, antes: number) {
-      if (ahora > antes) this.reproductor?.reproducir("acierto");
+      if (ahora > antes) {
+        this.reproductor?.reproducir("acierto");
+        const ultima = this.estado.encontradas[this.estado.encontradas.length - 1];
+        if (ultima) {
+          this.anunciar(
+            interpolar(this.t.anuncioEncontrada, {
+              palabra: ultima.textoMostrado,
+              n: ahora,
+              total: this.totalObjetivos,
+            }),
+          );
+        }
+      }
       if (this.pistaCelda && esCeldaEncontrada(this.estado, this.pistaCelda)) this.pistaCelda = null;
     },
     "estado.ciclo"(ahora: string) {
       if (ahora !== "completada" && ahora !== "abandonada") return;
+      if (ahora === "abandonada") this.anuncioFin = this.t.anuncioFinAbandonada;
       this.registrarCierre(ahora);
       this.detenerTemporizador();
     },
@@ -485,6 +505,23 @@ export default defineComponent({
   methods: {
     etiquetaMotivo(motivo: MotivoEntrada): string {
       return this.t[CLAVES_MOTIVO[motivo]];
+    },
+    /** Reinicia la región viva para que un mensaje repetido vuelva a anunciarse. */
+    anunciar(texto: string) {
+      this.anuncio = "";
+      void this.$nextTick().then(() => {
+        this.anuncio = texto;
+      });
+    },
+    /** Nombre accesible de cada celda: posición, letra y estado (RNF-17). */
+    etiquetaCelda(fila: number, columna: number, letra: string): string {
+      const base = interpolar(this.t.celdaPosicion, { fila: fila + 1, columna: columna + 1, letra });
+      const estados: string[] = [];
+      if (this.encontrada(fila, columna)) estados.push(this.t.celdaEncontrada);
+      if (this.provisional(fila, columna)) estados.push(this.t.celdaProvisional);
+      if (this.esPista(fila, columna)) estados.push(this.t.celdaPista);
+      if (this.cursor.fila === fila && this.cursor.columna === columna) estados.push(this.t.celdaCursor);
+      return estados.length === 0 ? base : `${base}, ${estados.join(", ")}`;
     },
     alternarTema() {
       const siguiente = this.esOscuro ? "light" : "dark";
@@ -599,6 +636,8 @@ export default defineComponent({
       this.descartada = false;
       this.pistaCelda = null;
       this.avisoAyuda = "";
+      this.anuncio = "";
+      this.anuncioFin = "";
       this.partidaRegistrada = false;
       this.transcurridoMs = 0;
       this.iniciarTemporizador();
@@ -1042,7 +1081,7 @@ export default defineComponent({
       }
       if (this.estado.provisional.length > 1 || !mismaCelda(celda, origen)) {
         this.ancla = null;
-        this.estado = completarSeleccionConIntento(this.estado, this.estado.provisional);
+        this.cerrarSeleccion(this.estado.provisional);
         return;
       }
       this.confirmar(celda);
@@ -1061,6 +1100,14 @@ export default defineComponent({
       this.ancla = null;
       this.estado = cancelarSeleccion(this.estado);
     },
+    /** Cierra la trayectoria y anuncia el resultado (RNF-23). */
+    cerrarSeleccion(trayectoria: Trayectoria) {
+      const antes = this.estado.encontradas.length;
+      this.estado = completarSeleccionConIntento(this.estado, trayectoria);
+      if (this.estado.ciclo === "en_curso" && this.estado.encontradas.length === antes) {
+        this.anunciar(this.t.anuncioError);
+      }
+    },
     /** Toque o Enter sobre una celda: abre el inicio o cierra la palabra desde el ancla. */
     confirmar(celda: Coordenada) {
       if (!this.seleccionable) return;
@@ -1078,9 +1125,8 @@ export default defineComponent({
 
       const trayectoria = trayectoriaRecta(ancla, celda);
       this.ancla = trayectoria ? null : celda;
-      this.estado = trayectoria
-        ? completarSeleccionConIntento(this.estado, trayectoria)
-        : iniciarSeleccion(this.estado, [celda]);
+      if (trayectoria) this.cerrarSeleccion(trayectoria);
+      else this.estado = iniciarSeleccion(this.estado, [celda]);
     },
     teclaPresionada(evento: KeyboardEvent) {
       const paso = PASOS_TECLA[evento.key];
@@ -1200,6 +1246,14 @@ export default defineComponent({
           <h2 id="categoria-titulo">{{ categoria.nombre }}</h2>
           <p>{{ intro }}</p>
           <p class="modo-activo">{{ etiquetaModo }} · {{ reglaModo }}</p>
+          <details class="instrucciones">
+            <summary>{{ t.instrucciones }}</summary>
+            <ul>
+              <li>{{ t.instruccionesObjetivo }}</li>
+              <li>{{ t.instruccionesTeclado }}</li>
+              <li>{{ t.instruccionesToque }}</li>
+            </ul>
+          </details>
           <p
             v-if="tiempoVisible"
             class="temporizador"
@@ -1231,6 +1285,7 @@ export default defineComponent({
               v-for="(letra, indiceColumna) in fila"
               :id="`celda-${indiceFila}-${indiceColumna}`"
               :key="indiceColumna"
+              :aria-label="etiquetaCelda(indiceFila, indiceColumna, letra)"
               class="celda"
               :class="{
                 encontrada: encontrada(indiceFila, indiceColumna),
@@ -1414,6 +1469,10 @@ export default defineComponent({
         </ul>
       </aside>
     </div>
+    <p id="anuncio" class="visualmente-oculto" aria-live="polite" aria-atomic="true">{{ anuncio }}</p>
+    <p id="anuncio-fin" class="visualmente-oculto" aria-live="assertive" aria-atomic="true">
+      {{ anuncioFin }}
+    </p>
   </main>
 
   <section
@@ -1705,8 +1764,19 @@ export default defineComponent({
 .acciones-cabecera {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.5rem;
+  max-width: 100%;
+}
+
+/* RNF-25: bajo ampliación extrema la cabecera pasa a dos filas y no desborda. */
+@media (max-width: 19rem) {
+  .cabecera {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
 }
 
 .marca {
@@ -1782,6 +1852,32 @@ export default defineComponent({
   font-size: 0.85rem;
 }
 
+.instrucciones {
+  margin: 0.5rem 0 0;
+  color: var(--lexi-texto-suave);
+  font-size: 0.9rem;
+}
+
+.instrucciones summary {
+  min-height: 1.5rem;
+  color: var(--lexi-texto);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.instrucciones summary:focus-visible {
+  outline: 2px solid var(--lexi-foco);
+  outline-offset: 2px;
+}
+
+.instrucciones ul {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  line-height: 1.35;
+}
+
 .tablero {
   display: block;
   width: 100%;
@@ -1807,21 +1903,32 @@ export default defineComponent({
 .celda.encontrada {
   fill: var(--lexi-encontrada-1);
   font-weight: 700;
+  /* RNF-18: subrayado sólido además del color. */
+  text-decoration: underline;
+  text-decoration-thickness: 0.08em;
 }
 
 .celda.pista {
-  text-decoration: underline;
+  /* RNF-18: la pista usa subrayado punteado, distinto del encontrado. */
+  text-decoration: underline dotted;
   text-decoration-thickness: 0.08em;
 }
 
 .celda.provisional {
   fill: var(--lexi-provisional);
   font-weight: 700;
+  /* RNF-18: doble subrayado, distinto del encontrado y del cursor. */
+  text-decoration: underline double;
+  text-decoration-thickness: 0.08em;
 }
 
 .tablero:focus .celda.cursor {
   fill: var(--lexi-foco);
-  text-decoration: underline;
+  /* RNF-18: el cursor se distingue por contorno discontinuo, no solo por color. */
+  stroke: var(--lexi-foco);
+  stroke-width: 0.05;
+  stroke-dasharray: 0.12 0.08;
+  paint-order: stroke;
 }
 
 .controles {
@@ -1880,7 +1987,7 @@ export default defineComponent({
 }
 
 .boton-en-linea {
-  min-height: auto;
+  min-height: 1.5rem;
   padding: 0.2rem 0.5rem;
   font-size: 0.85rem;
 }
@@ -2183,6 +2290,7 @@ export default defineComponent({
 .configuracion input[type="number"],
 .configuracion textarea {
   width: 100%;
+  min-height: 1.5rem;
   padding: 0.35rem 0.5rem;
   color: var(--lexi-texto);
   font: inherit;
@@ -2190,6 +2298,13 @@ export default defineComponent({
   background: var(--lexi-fondo);
   border: 1px solid var(--lexi-borde);
   border-radius: 0.375rem;
+}
+
+/* RNF-20: casillas y botones de opción con objetivo táctil de 24×24 CSS px. */
+.configuracion input[type="checkbox"],
+.configuracion input[type="radio"] {
+  width: 1.5rem;
+  height: 1.5rem;
 }
 
 .configuracion textarea {
