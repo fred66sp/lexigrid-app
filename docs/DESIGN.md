@@ -276,6 +276,100 @@ tokens de duración caen a `0.01ms` en `tema.css` y `App.vue` declara además
 `transition: none` y `animation: none` para celdas, progreso, tooltips y
 celebración: la versión reducida es estática y sigue siendo legible y operable.
 
+## Modo de dificultad y modos
+
+Este corte incorpora los cinco niveles (RF-35, RF-36), los tres modos de juego
+(RF-37 a RF-39), el desafío diario (RF-40, RF-41), la personalización (RF-71 a
+RF-76) y las preferencias de sonido e idioma (RF-77 a RF-79). La tabla siguiente
+es una **PROPUESTA de producto (D-04, D-05) pendiente de revisión del PO**; los
+valores viven en `src/dificultad/niveles.ts` y cualquier cambio exige volver a
+ejecutar la prueba de diferencia entre niveles.
+
+| Nivel | Tablero | Palabras | Longitud | Direcciones | Pistas |
+|---|---|---|---|---|---|
+| Principiante | 7×7 | 4 | 3–5 | 4 (N, E, S, O) | 2 |
+| Fácil | 8×8 | 5 | 3–6 | 5 | 2 |
+| Normal | 10×10 | 6 | 4–6 | 8 | 1 |
+| Difícil | 12×12 | 8 | 4–8 | 8 | 1 |
+| Experto | 14×14 | 10 | 5–8 | 8 | 0 |
+
+- **D-04 (propuesta):** dimensiones de 7 a 20 por lado con un máximo de 340
+  celdas para conservar la legibilidad en móvil; cantidad de 1 a 30 palabras;
+  longitud de 3 a 12 letras. El motor admite hasta 50 por lado y 2500 celdas,
+  pero la interfaz aplica el rango legible.
+- **D-05 (propuesta):** cada nivel cambia al menos una característica observable
+  de tablero, direcciones, cantidad, longitud o ayudas. Las pistas quedan
+  declaradas en la tabla y **no se consumen** en este corte: su uso descontable
+  pertenece a RF-58 a RF-61.
+- El nivel deriva `ConfiguracionMotor` desde diccionario y semilla con el PRNG
+  sembrado del motor; misma entrada, misma partida. Si el diccionario no tiene
+  palabras suficientes en el rango del nivel, se rechaza con `ErrorGeneracion`.
+
+### Desafío diario (RF-40, RF-41)
+
+Política explícita implementada en `src/dificultad/desafio.ts`:
+
+- **Fecha de corte:** UTC, cadena `AAAA-MM-DD`; no se usa la fecha local del
+  dispositivo. Un instante con desfase horario se resuelve en UTC.
+- **Idioma:** el idioma activo al abrir el desafío.
+- **Versión del contenido:** `VERSION_CONTENIDO` del diccionario.
+- **Hash:** FNV-1a de 32 bits sobre `fecha|idioma|versión`, con separador `|` y
+  unidades de código UTF-16. Misma clave → misma semilla, configuración y
+  tablero; distinta fecha, idioma o versión → semilla distinta.
+- El desafío usa el nivel Normal por defecto; la fecha, el idioma y la versión
+  forman la clave completa y la prueba cubre la frontera del día.
+
+### Reglas de los modos (RF-37 a RF-39, RF-43)
+
+| Modo | Límite | Regla visible |
+|---|---|---|
+| Clásico | Ninguno | Sin límite de tiempo: se juega al ritmo propio. |
+| Contrarreloj | 180 s | Al agotarse el tiempo la partida termina y no admite más selecciones. |
+| Relajado | Ninguno | Sin presión temporal ni indicador de tiempo. |
+
+El dominio registra el modo y el límite; **no lee el reloj**. `haExpirado(estado,
+transcurridoMs)` recibe el tiempo transcurrido en curso desde la vista, que
+inyecta su reloj (C-11). En pausa o en un estado final no expira. La cuenta
+atrás visible y el cierre efectivo por tiempo son material de la vista en el
+corte de tiempo y puntuación (tk-9/10); aquí quedan el contrato y la regla.
+
+Ciclo de vida documentado en `src/dominio/partida.ts`: `preparada → en_curso →
+pausada → en_curso`, con cierre a `completada` o `abandonada`. Completada y
+abandonada son finales; una transición ilegal devuelve un rechazo motivado. Las
+encontradas nunca disminuyen y completar exige objetivos declarados y todos
+encontrados.
+
+### Lista propia y personalización (RF-71 a RF-76)
+
+- La vista envía filas, columnas, cantidad, direcciones y, opcionalmente, una
+  lista propia con una palabra por línea.
+- `validarListaPropia` normaliza cada entrada con la función única del proyecto
+  y la rechaza con motivo (`vacia`, `duplicada`, `longitud`, `caracteres`) si no
+  tiene de 3 a 12 letras, contiene algo que no es letra o repite la clave
+  normalizada de otra. Las rechazadas se muestran por entrada y **no llegan al
+  motor**; mientras haya alguna, la partida no se inicia hasta corregir o vaciar
+  la lista.
+- Direcciones: subconjunto no vacío de las ocho (RF-76). Dimensiones y cantidad
+  respetan los límites D-04.
+- Una combinación inviable (por ejemplo, palabras de 12 letras en 7×7) la
+  rechaza el motor con `ErrorGeneracion`; la vista muestra detalle y acción
+  sugerida y no reintenta en bucle.
+
+### Preferencias (RF-77 a RF-79)
+
+- **Idioma:** `src/interfaz/textos.ts` es un objeto plano de cadenas por idioma,
+  sin librería i18n. Cubre las cadenas visibles actuales (marca, controles,
+  panel, modos, niveles, tooltips, celebración y configuración). Cambiar de
+  idioma afecta a la interfaz y a las partidas nuevas; la partida en curso no se
+  corrompe.
+- **Sonido:** `src/interfaz/sonido.ts` genera tonos breves con Web Audio, sin
+  ficheros ni licencias (D-16). El `AudioContext` se crea de forma perezosa en el
+  primer tono activo; desactivado no se construye ni se reproduce nada. La
+  partida no depende del sonido.
+- **Apariencia:** el selector de la cabecera sigue disponible y se integra en el
+  panel de preferencias junto al sonido y el idioma. Ninguna preferencia se
+  persiste todavía: localStorage es tk-7.
+
 ## Aplicación
 
 - `src/interfaz/tema.css` importa desde `src/main.ts` y es la fuente de tokens,
@@ -286,6 +380,10 @@ celebración: la versión reducida es estática y sigue siendo legible y operabl
 - `src/interfaz/Icono.vue` centraliza la iconografía funcional.
 - `src/interfaz/partida-inicial.ts` exporta la categoría de arranque
   (`CATEGORIA_INICIAL`) para que título e identidad del diccionario no diverjan.
+- `src/dificultad/` reúne la tabla de niveles, la composición de la
+  personalización y el desafío diario; no conoce Vue, DOM ni persistencia.
+- `src/interfaz/textos.ts` centraliza las cadenas por idioma y
+  `src/interfaz/sonido.ts` los tonos sintéticos desactivables.
 - `index.html` declara `icon`, `color-scheme` y las precargas de fuente. El
   selector de apariencia no persiste: no hay `localStorage` ni cookie.
 
@@ -310,6 +408,32 @@ Ejecutado el 2026-12-07:
   `minmax(0, 1fr)`, `width: 100%`, `min-width: 0`, sin anchos fijos mayores que
   el viewport y sin `overflow-x: hidden`). jsdom no calcula layout, así que la
   ausencia real de desbordamiento no se mide aquí.
+
+### Corte de dificultad y modos (2026-12-08)
+
+- `npm run typecheck`: sin errores.
+- `npm run test`: 306 pruebas en 19 ficheros, todas verdes (265 previas + 41
+  nuevas: 6 de niveles, 4 del desafío diario, 11 de personalización, 10 de ciclo
+  de vida, 3 de sonido, 3 de textos y 4 de la pantalla de configuración).
+- `npm run lint`: Biome sin diagnósticos.
+- Las 265 pruebas previas siguen intactas: no se cambió ningún selector ni la
+  intención de las pruebas de tablero, celebración o interacción.
+- RF-36: con el mismo diccionario y semilla, los cinco niveles generan tableros
+  con firmas distintas y perfiles de parámetros distintos.
+- RF-40/41: misma clave → misma semilla, configuración y tablero; otra fecha,
+  idioma o versión cambia la semilla; frontera UTC probada.
+- RF-75: entradas vacías, duplicadas, de longitud fuera de rango y con
+  caracteres no permitidos se señalan por entrada y no llegan al motor.
+- RF-78: con el sonido apagado no se construye el contexto de audio ni se emite
+  ningún tono; con el sonido activo se reutiliza un solo contexto y cada tono
+  dura menos de 400 ms.
+- La combinación inviable se comprueba de extremo a extremo: la configuración
+  formalmente válida falla en el motor con `ErrorGeneracion` y la vista muestra
+  detalle y acción sin entrar en bucle.
+- **Pendiente:** la cuenta atrás visible y el cierre efectivo del Contrarreloj
+  por tiempo pertenecen al corte de tiempo y puntuación (tk-9/10); aquí se
+  entrega la regla, el límite y `haExpirado` con reloj inyectado. La validación
+  visual de la pantalla de configuración en navegador real sigue pendiente.
 
 Límite declarado: **validación visual pendiente**. No se abrió un navegador
 (la herramienta de render exige confirmación explícita y no se dispuso de ella);

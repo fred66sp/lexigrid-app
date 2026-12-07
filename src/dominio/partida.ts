@@ -25,20 +25,61 @@ export type ResultadoSeleccion =
 /** Recorrido de celdas en orden de selección. */
 export type Trayectoria = readonly Coordenada[];
 
+/** Modos de juego (RF-37 a RF-39, D-06). El modo no percibe el reloj. */
+export const MODOS_JUEGO = ["clasico", "contrarreloj", "relajado"] as const;
+
+export type ModoJuego = (typeof MODOS_JUEGO)[number];
+
+/** Límite del Contrarreloj en segundos; la vista lo consume con reloj inyectado. */
+export const LIMITE_CONTRARRELOJ_SEGUNDOS = 180;
+
+/**
+ * Ciclo de vida documentado (C-05, E-02):
+ * preparada → en_curso → pausada → en_curso → completada | abandonada.
+ * Completada y abandonada son finales.
+ */
+export const ESTADOS_CICLO = ["preparada", "en_curso", "pausada", "completada", "abandonada"] as const;
+
+export type EstadoCiclo = (typeof ESTADOS_CICLO)[number];
+
+export interface OpcionesEstadoPartida {
+  readonly modo?: ModoJuego;
+  /** `null` sin límite; en Contrarreloj el valor por defecto es el documentado. */
+  readonly limiteTiempoSegundos?: number | null;
+  readonly ciclo?: EstadoCiclo;
+}
+
 export interface EstadoPartida {
   readonly partida: Partida;
   readonly objetivos: readonly Colocacion[];
   readonly encontradas: readonly Colocacion[];
   readonly provisional: Trayectoria;
+  readonly ciclo: EstadoCiclo;
+  readonly modo: ModoJuego;
+  /** Límite temporal del modo; solo Contrarreloj lo usa. */
+  readonly limiteTiempoSegundos: number | null;
 }
 
-/** Estado inicial de una partida recién generada: nada encontrado ni provisional. */
-export function crearEstadoPartida(partida: Partida): EstadoPartida {
+/**
+ * Estado inicial de una partida generada. Por defecto queda `en_curso` porque
+ * la pantalla de configuración vive fuera del dominio; `preparada` está
+ * disponible para una partida generada que aún no se ha empezado.
+ */
+export function crearEstadoPartida(partida: Partida, opciones: OpcionesEstadoPartida = {}): EstadoPartida {
+  const modo = opciones.modo ?? "clasico";
   return {
     partida,
     objetivos: partida.objetivos,
     encontradas: [],
     provisional: [],
+    ciclo: opciones.ciclo ?? "en_curso",
+    modo,
+    limiteTiempoSegundos:
+      opciones.limiteTiempoSegundos !== undefined
+        ? opciones.limiteTiempoSegundos
+        : modo === "contrarreloj"
+          ? LIMITE_CONTRARRELOJ_SEGUNDOS
+          : null,
   };
 }
 
@@ -154,4 +195,86 @@ export function esCeldaEncontrada(estado: EstadoPartida, celda: Coordenada): boo
   return estado.encontradas.some((encontrada) =>
     encontrada.celdas.some((ocupada) => iguales(ocupada, celda)),
   );
+}
+
+/** Motivos de rechazo de una transición de ciclo de vida (E-02). */
+export const MOTIVOS_TRANSICION = [
+  "transicion_no_permitida",
+  "objetivos_pendientes",
+  "sin_objetivos",
+] as const;
+
+export type MotivoTransicion = (typeof MOTIVOS_TRANSICION)[number];
+
+export type ResultadoTransicion =
+  | { readonly ok: true; readonly estado: EstadoPartida }
+  | { readonly ok: false; readonly motivo: MotivoTransicion };
+
+function rechazo(motivo: MotivoTransicion): ResultadoTransicion {
+  return { ok: false, motivo };
+}
+
+function permite(desde: EstadoCiclo, hacia: EstadoCiclo): boolean {
+  switch (desde) {
+    case "preparada":
+      return hacia === "en_curso" || hacia === "abandonada";
+    case "en_curso":
+      return hacia === "pausada" || hacia === "completada" || hacia === "abandonada";
+    case "pausada":
+      return hacia === "en_curso" || hacia === "abandonada";
+    case "completada":
+    case "abandonada":
+      return false;
+    default: {
+      const inalcanzable: never = desde;
+      return inalcanzable;
+    }
+  }
+}
+
+function transicion(estado: EstadoPartida, hacia: EstadoCiclo): ResultadoTransicion {
+  if (!permite(estado.ciclo, hacia)) return rechazo("transicion_no_permitida");
+  return { ok: true, estado: { ...estado, ciclo: hacia, provisional: [] } };
+}
+
+/** preparada → en_curso. */
+export function iniciarPartida(estado: EstadoPartida): ResultadoTransicion {
+  return transicion(estado, "en_curso");
+}
+
+/** en_curso → pausada. El tiempo solo avanza en curso (E-03). */
+export function pausarPartida(estado: EstadoPartida): ResultadoTransicion {
+  return transicion(estado, "pausada");
+}
+
+/** pausada → en_curso. */
+export function reanudarPartida(estado: EstadoPartida): ResultadoTransicion {
+  return transicion(estado, "en_curso");
+}
+
+/** en_curso | pausada → abandonada. Estado final. */
+export function abandonarPartida(estado: EstadoPartida): ResultadoTransicion {
+  return transicion(estado, "abandonada");
+}
+
+/**
+ * en_curso → completada. Exige objetivos declarados y todos encontrados
+ * (E-04: completar nunca reduce las encontradas).
+ */
+export function completarPartida(estado: EstadoPartida): ResultadoTransicion {
+  if (estado.ciclo !== "en_curso") return rechazo("transicion_no_permitida");
+  if (estado.objetivos.length === 0) return rechazo("sin_objetivos");
+  if (estado.encontradas.length < estado.objetivos.length) return rechazo("objetivos_pendientes");
+  return transicion(estado, "completada");
+}
+
+/**
+ * Regla de fin del Contrarreloj consultable por la vista con reloj inyectado
+ * (RF-38, C-11). El dominio no lee el reloj: recibe el tiempo transcurrido en
+ * curso. En pausa o en estados finales no ha expirado.
+ */
+export function haExpirado(estado: EstadoPartida, transcurridoMs: number): boolean {
+  if (estado.modo !== "contrarreloj" || estado.ciclo !== "en_curso") return false;
+  if (estado.limiteTiempoSegundos === null) return false;
+  return Number.isFinite(transcurridoMs) && transcurridoMs >= estado.limiteTiempoSegundos * 1000;
 }

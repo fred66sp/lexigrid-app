@@ -1,15 +1,69 @@
 <script lang="ts">
 import { defineComponent } from "vue";
+import type { Diccionario, Idioma } from "../diccionarios/index.ts";
+import { obtenerDiccionario } from "../diccionarios/index.ts";
+import type { NivelDificultad } from "../dificultad/niveles.ts";
+import { NIVELES, parametrosDeNivel } from "../dificultad/niveles.ts";
+import type { EntradaRechazada, MotivoEntrada } from "../dificultad/personalizacion.ts";
+import { configuracionPersonalizada } from "../dificultad/personalizacion.ts";
+import type { EstadoPartida, ModoJuego } from "../dominio/partida.ts";
 import {
   cancelarSeleccion,
   completarSeleccion,
+  crearEstadoPartida,
   esCeldaEncontrada,
   iniciarSeleccion,
+  LIMITE_CONTRARRELOJ_SEGUNDOS,
 } from "../dominio/partida.ts";
-import type { Coordenada } from "../motor/tipos.ts";
+import { DIRECCIONES_OCHO, esErrorGeneracion, generar } from "../motor/index.ts";
+import type { Coordenada, Direccion } from "../motor/tipos.ts";
 import { celdaDePunto, mismaCelda, trayectoriaRecta } from "./coordenadas.ts";
 import Icono from "./Icono.vue";
 import { CATEGORIA_INICIAL, crearPartidaInicial } from "./partida-inicial.ts";
+import type { ReproductorSonido } from "./sonido.ts";
+import { crearReproductorSonido } from "./sonido.ts";
+import type { ClaveTexto, Textos } from "./textos.ts";
+import { CLAVES_MODO, CLAVES_NIVEL, interpolar, TEXTOS } from "./textos.ts";
+
+const CLAVES_MOTIVO: Record<MotivoEntrada, ClaveTexto> = {
+  vacia: "motivoVacia",
+  duplicada: "motivoDuplicada",
+  longitud: "motivoLongitud",
+  caracteres: "motivoCaracteres",
+};
+
+const CLAVES_REGLA_MODO: Record<ModoJuego, ClaveTexto> = {
+  clasico: "reglaClasico",
+  contrarreloj: "reglaContrarreloj",
+  relajado: "reglaRelajado",
+};
+
+interface BorradorPartida {
+  modo: ModoJuego;
+  nivel: NivelDificultad;
+  idioma: Idioma;
+  sonido: boolean;
+  tema: "light" | "dark" | "";
+  filas: number;
+  columnas: number;
+  palabras: number;
+  direcciones: Direccion[];
+  listaPropia: string;
+}
+
+interface OpcionesActuales {
+  filas: number;
+  columnas: number;
+  palabras: number;
+  direcciones: Direccion[];
+  listaPropia: string;
+}
+
+interface ErrorConfiguracion {
+  mensaje: string;
+  detalle: string;
+  accion: string;
+}
 
 const PASOS_TECLA: Record<string, Coordenada> = {
   ArrowUp: { fila: -1, columna: 0 },
@@ -34,9 +88,13 @@ export default defineComponent({
   components: { Icono },
   data() {
     return {
-      estado: crearPartidaInicial(),
-      categoria: CATEGORIA_INICIAL,
-      /** Tema elegido en esta visita; null significa seguir al sistema. */
+      estado: crearPartidaInicial() as EstadoPartida,
+      /** Identificador de categoría y nombre resuelto por idioma en `categoria`. */
+      categoriaId: CATEGORIA_INICIAL.id,
+      idioma: "es" as Idioma,
+      modo: "clasico" as ModoJuego,
+      nivel: "normal" as NivelDificultad,
+      sonidoActivo: true,
       tema: temaForzado(),
       /** La celebración se puede descartar sin reiniciar la partida. */
       descartada: false,
@@ -45,9 +103,45 @@ export default defineComponent({
       punteroId: null as number | null,
       origen: null as Coordenada | null,
       cursor: { fila: 0, columna: 0 } as Coordenada,
+      /** Semilla de la siguiente partida; crece una vez por partida nueva. */
+      semilla: 1,
+      /** Opciones con las que se generó la partida en curso. */
+      opciones: {
+        filas: 10,
+        columnas: 10,
+        palabras: 6,
+        direcciones: [...DIRECCIONES_OCHO],
+        listaPropia: "",
+      } as OpcionesActuales,
+      configuracionAbierta: false,
+      borrador: {
+        modo: "clasico",
+        nivel: "normal",
+        idioma: "es",
+        sonido: true,
+        tema: temaForzado() ?? "",
+        filas: 10,
+        columnas: 10,
+        palabras: 6,
+        direcciones: [...DIRECCIONES_OCHO],
+        listaPropia: "",
+      } as BorradorPartida,
+      errorConfiguracion: null as ErrorConfiguracion | null,
+      rechazosPropios: [] as readonly EntradaRechazada[],
+      reproductor: null as ReproductorSonido | null,
     };
   },
+  created() {
+    this.reproductor = crearReproductorSonido({ activo: () => this.sonidoActivo });
+  },
   computed: {
+    t(): Textos {
+      return TEXTOS[this.idioma];
+    },
+    categoria(): { id: string; nombre: string } {
+      const diccionario: Diccionario = obtenerDiccionario(this.categoriaId, this.idioma);
+      return { id: diccionario.categoria, nombre: diccionario.nombre };
+    },
     tablero() {
       return this.estado.partida.tablero;
     },
@@ -85,36 +179,230 @@ export default defineComponent({
       return this.tema ? this.tema === "dark" : sistemaPrefiereOscuro();
     },
     etiquetaTema(): string {
-      return this.esOscuro ? "Cambiar a tema claro" : "Cambiar a tema oscuro";
+      return this.esOscuro ? this.t.cambiarAClaro : this.t.cambiarAOscuro;
+    },
+    intro(): string {
+      return interpolar(this.t.intro, { n: this.totalObjetivos });
+    },
+    progresoResto(): string {
+      return interpolar(this.t.progresoResto, { total: this.totalObjetivos });
+    },
+    celebracionTexto(): string {
+      return interpolar(this.t.celebracionTexto, { n: this.totalObjetivos });
+    },
+    etiquetaModo(): string {
+      return this.t[CLAVES_MODO[this.modo]];
+    },
+    reglaModo(): string {
+      const minutos =
+        this.estado.limiteTiempoSegundos === null ? 0 : Math.round(this.estado.limiteTiempoSegundos / 60);
+      return interpolar(this.t[CLAVES_REGLA_MODO[this.modo]], { minutos });
+    },
+    reglaBorradorModo(): string {
+      const minutos = Math.round(LIMITE_CONTRARRELOJ_SEGUNDOS / 60);
+      return interpolar(this.t[CLAVES_REGLA_MODO[this.borrador.modo]], { minutos });
+    },
+    direccionesDisponibles(): readonly Direccion[] {
+      return DIRECCIONES_OCHO;
+    },
+    opcionesNiveles(): ReadonlyArray<{ valor: NivelDificultad; etiqueta: string }> {
+      return NIVELES.map((nivel) => ({
+        valor: nivel.id,
+        etiqueta: this.t[CLAVES_NIVEL[nivel.id]],
+      }));
+    },
+    opcionesModos(): ReadonlyArray<{ valor: ModoJuego; etiqueta: string }> {
+      return (["clasico", "contrarreloj", "relajado"] as const).map((modo) => ({
+        valor: modo,
+        etiqueta: this.t[CLAVES_MODO[modo]],
+      }));
     },
   },
   watch: {
     async completada(ahora: boolean) {
       if (!ahora) return;
+      this.reproductor?.reproducir("fin");
       // RF-88: la celebración recibe el foco para anunciarse y poder actuar con teclado.
       await this.$nextTick();
       (this.$refs.celebracion as HTMLElement | undefined)?.focus();
     },
+    numEncontradas(ahora: number, antes: number) {
+      if (ahora > antes) this.reproductor?.reproducir("acierto");
+    },
   },
   methods: {
-    encontrada(fila: number, columna: number): boolean {
-      return esCeldaEncontrada(this.estado, { fila, columna });
-    },
-    provisional(fila: number, columna: number): boolean {
-      return this.estado.provisional.some((celda) => celda.fila === fila && celda.columna === columna);
+    etiquetaMotivo(motivo: MotivoEntrada): string {
+      return this.t[CLAVES_MOTIVO[motivo]];
     },
     alternarTema() {
       const siguiente = this.esOscuro ? "light" : "dark";
       document.documentElement.dataset.theme = siguiente;
       this.tema = siguiente;
     },
-    async nuevaPartida() {
-      this.estado = crearPartidaInicial();
+    async abrirConfiguracion() {
+      const parametros = parametrosDeNivel(this.nivel);
+      this.borrador = {
+        modo: this.modo,
+        nivel: this.nivel,
+        idioma: this.idioma,
+        sonido: this.sonidoActivo,
+        tema: this.tema ?? "",
+        filas: this.opciones.filas,
+        columnas: this.opciones.columnas,
+        palabras: this.opciones.palabras || parametros.palabras,
+        direcciones: [...this.opciones.direcciones],
+        listaPropia: this.opciones.listaPropia,
+      };
+      this.errorConfiguracion = null;
+      this.rechazosPropios = [];
+      this.configuracionAbierta = true;
+      await this.$nextTick();
+      (this.$refs.configuracion as HTMLElement | undefined)?.focus();
+    },
+    cerrarConfiguracion() {
+      this.configuracionAbierta = false;
+      this.errorConfiguracion = null;
+      this.rechazosPropios = [];
+    },
+    cambiarNivel() {
+      const parametros = parametrosDeNivel(this.borrador.nivel);
+      this.borrador.filas = parametros.filas;
+      this.borrador.columnas = parametros.columnas;
+      this.borrador.palabras = parametros.palabras;
+      this.borrador.direcciones = [...parametros.direcciones];
+    },
+    alternarDireccion(direccion: Direccion) {
+      const activas = new Set(this.borrador.direcciones);
+      if (activas.has(direccion)) activas.delete(direccion);
+      else activas.add(direccion);
+      this.borrador.direcciones = DIRECCIONES_OCHO.filter((nombre) => activas.has(nombre));
+    },
+    aplicarTema(tema: "light" | "dark" | "") {
+      if (tema === "") {
+        delete document.documentElement.dataset.theme;
+        this.tema = null;
+      } else {
+        document.documentElement.dataset.theme = tema;
+        this.tema = tema;
+      }
+    },
+    resolverErrorConfiguracion(error: unknown) {
+      if (!esErrorGeneracion(error)) throw error;
+      this.errorConfiguracion = {
+        mensaje: error.message,
+        detalle: error.detalle,
+        accion: error.accionSugerida,
+      };
+    },
+    empezarCon(datos: {
+      modo: ModoJuego;
+      nivel: NivelDificultad;
+      idioma: Idioma;
+      filas: number;
+      columnas: number;
+      palabras: number;
+      direcciones: readonly Direccion[];
+      listaPropia: readonly string[];
+      semilla: number;
+    }): boolean {
+      const diccionario = obtenerDiccionario(this.categoriaId, datos.idioma);
+      const compuesta = configuracionPersonalizada(
+        {
+          filas: datos.filas,
+          columnas: datos.columnas,
+          cantidadPalabras: datos.palabras,
+          direcciones: datos.direcciones,
+          listaPropia: datos.listaPropia,
+          idioma: datos.idioma,
+          semilla: datos.semilla,
+          nivel: datos.nivel,
+        },
+        diccionario,
+      );
+      if (compuesta.rechazadas.length > 0) {
+        this.rechazosPropios = compuesta.rechazadas;
+        return false;
+      }
+      const partida = generar(compuesta.configuracion);
+      this.estado = crearEstadoPartida(partida, {
+        modo: datos.modo,
+        limiteTiempoSegundos: datos.modo === "contrarreloj" ? LIMITE_CONTRARRELOJ_SEGUNDOS : null,
+      });
+      this.modo = datos.modo;
+      this.nivel = datos.nivel;
+      this.idioma = datos.idioma;
+      this.semilla = datos.semilla;
+      this.opciones = {
+        filas: datos.filas,
+        columnas: datos.columnas,
+        palabras: datos.palabras,
+        direcciones: [...datos.direcciones],
+        listaPropia: datos.listaPropia.join("\n"),
+      };
       this.ancla = null;
       this.punteroId = null;
       this.origen = null;
       this.cursor = { fila: 0, columna: 0 };
       this.descartada = false;
+      return true;
+    },
+    entradasPropias(texto: string): readonly string[] {
+      return texto
+        .split(/\r?\n/)
+        .map((linea) => linea.trim())
+        .filter((linea) => linea.length > 0);
+    },
+    aplicarConfiguracion() {
+      this.errorConfiguracion = null;
+      this.rechazosPropios = [];
+      const borrador = this.borrador;
+      try {
+        const empezada = this.empezarCon({
+          modo: borrador.modo,
+          nivel: borrador.nivel,
+          idioma: borrador.idioma,
+          filas: borrador.filas,
+          columnas: borrador.columnas,
+          palabras: borrador.palabras,
+          direcciones: borrador.direcciones,
+          listaPropia: this.entradasPropias(borrador.listaPropia),
+          semilla: this.semilla + 1,
+        });
+        if (!empezada) return;
+        this.sonidoActivo = borrador.sonido;
+        this.aplicarTema(borrador.tema);
+        this.configuracionAbierta = false;
+        this.rechazosPropios = [];
+      } catch (error) {
+        this.resolverErrorConfiguracion(error);
+      }
+    },
+    encontrada(fila: number, columna: number): boolean {
+      return esCeldaEncontrada(this.estado, { fila, columna });
+    },
+    provisional(fila: number, columna: number): boolean {
+      return this.estado.provisional.some((celda) => celda.fila === fila && celda.columna === columna);
+    },
+    async nuevaPartida() {
+      this.errorConfiguracion = null;
+      this.rechazosPropios = [];
+      try {
+        const empezada = this.empezarCon({
+          modo: this.modo,
+          nivel: this.nivel,
+          idioma: this.idioma,
+          filas: this.opciones.filas,
+          columnas: this.opciones.columnas,
+          palabras: this.opciones.palabras,
+          direcciones: this.opciones.direcciones,
+          listaPropia: this.entradasPropias(this.opciones.listaPropia),
+          semilla: this.semilla + 1,
+        });
+        if (!empezada) this.abrirConfiguracion();
+      } catch (error) {
+        this.resolverErrorConfiguracion(error);
+        this.abrirConfiguracion();
+      }
       // El foco estaba en la celebración, que desaparece: vuelve al control estable.
       await this.$nextTick();
       (this.$refs.botonNueva as HTMLButtonElement | undefined)?.focus();
@@ -251,19 +539,35 @@ export default defineComponent({
         </svg>
         <span>LEXIGRID</span>
       </h1>
-      <div class="control">
-        <button
-          class="boton boton-icono"
-          type="button"
-          :aria-label="etiquetaTema"
-          aria-describedby="tooltip-tema"
-          @click="alternarTema"
-        >
-          <Icono :nombre="esOscuro ? 'claro' : 'oscuro'" />
-        </button>
-        <span id="tooltip-tema" class="tooltip" role="tooltip">
-          Cambia la apariencia entre el modo claro y el oscuro.
-        </span>
+      <div class="acciones-cabecera">
+        <div class="control">
+          <button
+            class="boton boton-icono"
+            type="button"
+            :aria-label="etiquetaTema"
+            aria-describedby="tooltip-tema"
+            @click="alternarTema"
+          >
+            <Icono :nombre="esOscuro ? 'claro' : 'oscuro'" />
+          </button>
+          <span id="tooltip-tema" class="tooltip" role="tooltip">
+            {{ t.tooltipTema }}
+          </span>
+        </div>
+        <div class="control">
+          <button
+            class="boton boton-icono"
+            type="button"
+            :aria-label="t.configurar"
+            aria-describedby="tooltip-configurar"
+            @click="abrirConfiguracion"
+          >
+            <Icono nombre="ajustes" />
+          </button>
+          <span id="tooltip-configurar" class="tooltip" role="tooltip">
+            {{ t.tooltipConfigurar }}
+          </span>
+        </div>
       </div>
     </header>
 
@@ -271,14 +575,15 @@ export default defineComponent({
       <section class="zona-tablero" aria-labelledby="categoria-titulo">
         <div class="titulo-categoria">
           <h2 id="categoria-titulo">{{ categoria.nombre }}</h2>
-          <p>Encuentra las {{ totalObjetivos }} palabras escondidas en la rejilla, en cualquier dirección.</p>
+          <p>{{ intro }}</p>
+          <p class="modo-activo">{{ etiquetaModo }} · {{ reglaModo }}</p>
         </div>
         <svg
           ref="tablero"
           class="tablero"
           :viewBox="viewBox"
           role="application"
-          aria-label="Tablero de sopa de letras. Flechas para moverse y Enter para seleccionar."
+          :aria-label="t.tableroEtiqueta"
           :aria-activedescendant="idCursor"
           tabindex="0"
           style="touch-action: none;"
@@ -319,20 +624,21 @@ export default defineComponent({
               @click="nuevaPartida"
             >
               <Icono nombre="nueva" />
-              <span>Nueva partida</span>
+              <span>{{ t.nuevaPartida }}</span>
             </button>
             <span id="tooltip-nueva" class="tooltip" role="tooltip">
-              Genera una partida nueva con otras palabras.
+              {{ t.tooltipNueva }}
             </span>
           </div>
         </div>
       </section>
 
       <aside class="panel" aria-labelledby="palabras-titulo">
-        <h2 id="palabras-titulo">Palabras</h2>
+        <h2 id="palabras-titulo">{{ t.palabras }}</h2>
         <div class="progreso">
           <p id="progreso-texto" class="progreso-texto" aria-live="polite">
-            <span class="progreso-cifra">{{ numEncontradas }}</span> de {{ totalObjetivos }} palabras
+            <span class="progreso-cifra">{{ numEncontradas }}</span>
+            {{ progresoResto }}
           </p>
           <div
             class="progreso-pista"
@@ -354,12 +660,133 @@ export default defineComponent({
           >
             <Icono v-if="objetivo.encontrada" nombre="encontrada" />
             <span class="objetivo-texto">{{ objetivo.texto }}</span>
-            <span v-if="objetivo.encontrada" class="visualmente-oculto"> (encontrada)</span>
+            <span v-if="objetivo.encontrada" class="visualmente-oculto"> {{ t.encontrada }}</span>
           </li>
         </ul>
       </aside>
     </div>
   </main>
+
+  <section
+    v-if="configuracionAbierta"
+    ref="configuracion"
+    class="configuracion"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="configuracion-titulo"
+    tabindex="-1"
+  >
+    <form class="configuracion-panel" @submit.prevent="aplicarConfiguracion">
+      <div class="configuracion-cabecera">
+        <h2 id="configuracion-titulo">{{ t.configuracionTitulo }}</h2>
+        <button class="boton" type="button" @click="cerrarConfiguracion">{{ t.cerrar }}</button>
+      </div>
+
+      <div class="configuracion-cuerpo">
+        <fieldset class="grupo">
+          <legend>{{ t.modo }}</legend>
+          <label v-for="opcion in opcionesModos" :key="opcion.valor" class="opcion">
+            <input v-model="borrador.modo" type="radio" name="modo" :value="opcion.valor">
+            <span>{{ opcion.etiqueta }}</span>
+          </label>
+          <p class="ayuda">{{ reglaBorradorModo }}</p>
+        </fieldset>
+
+        <fieldset class="grupo">
+          <legend>{{ t.nivel }}</legend>
+          <select v-model="borrador.nivel" @change="cambiarNivel">
+            <option v-for="opcion in opcionesNiveles" :key="opcion.valor" :value="opcion.valor">
+              {{ opcion.etiqueta }}
+            </option>
+          </select>
+        </fieldset>
+
+        <fieldset class="grupo">
+          <legend>{{ t.dimensiones }}</legend>
+          <div class="campos">
+            <label>
+              <span>{{ t.filas }}</span>
+              <input v-model.number="borrador.filas" type="number" min="7" max="20">
+            </label>
+            <label>
+              <span>{{ t.columnas }}</span>
+              <input v-model.number="borrador.columnas" type="number" min="7" max="20">
+            </label>
+            <label>
+              <span>{{ t.cantidadPalabras }}</span>
+              <input v-model.number="borrador.palabras" type="number" min="1" max="30">
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="grupo">
+          <legend>{{ t.direcciones }}</legend>
+          <div class="direcciones">
+            <label v-for="direccion in direccionesDisponibles" :key="direccion" class="opcion">
+              <input
+                type="checkbox"
+                :checked="borrador.direcciones.includes(direccion)"
+                @change="alternarDireccion(direccion)"
+              >
+              <span>{{ direccion }}</span>
+            </label>
+          </div>
+          <p class="ayuda">{{ t.direccionesAyuda }}</p>
+        </fieldset>
+
+        <fieldset class="grupo">
+          <legend>{{ t.listaPropia }}</legend>
+          <textarea v-model="borrador.listaPropia" rows="4"></textarea>
+          <p class="ayuda">{{ t.listaPropiaAyuda }}</p>
+        </fieldset>
+
+        <fieldset class="grupo">
+          <legend>{{ t.preferencias }}</legend>
+          <div class="campos">
+            <label>
+              <span>{{ t.apariencia }}</span>
+              <select v-model="borrador.tema">
+                <option value="">{{ t.aparienciaSistema }}</option>
+                <option value="light">{{ t.aparienciaClaro }}</option>
+                <option value="dark">{{ t.aparienciaOscuro }}</option>
+              </select>
+            </label>
+            <label class="opcion">
+              <input v-model="borrador.sonido" type="checkbox">
+              <span>{{ t.sonido }}</span>
+            </label>
+            <label>
+              <span>{{ t.idiomaInterfaz }}</span>
+              <select v-model="borrador.idioma">
+                <option value="es">Español</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+          </div>
+        </fieldset>
+
+        <div v-if="errorConfiguracion" class="mensaje-error" role="alert">
+          <p class="mensaje-error-titulo">{{ t.errorTitulo }}</p>
+          <p>{{ errorConfiguracion.detalle }}</p>
+          <p>{{ errorConfiguracion.accion }}</p>
+        </div>
+
+        <div v-if="rechazosPropios.length > 0" class="mensaje-error" role="alert">
+          <p class="mensaje-error-titulo">{{ t.rechazosTitulo }}</p>
+          <ul>
+            <li v-for="rechazo in rechazosPropios" :key="`${rechazo.motivo}:${rechazo.texto}`">
+              <strong>{{ rechazo.texto }}</strong>: {{ etiquetaMotivo(rechazo.motivo) }}
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="configuracion-acciones">
+        <button class="boton" type="button" @click="cerrarConfiguracion">{{ t.cancelar }}</button>
+        <button class="boton boton-primario" type="submit">{{ t.empezar }}</button>
+      </div>
+    </form>
+  </section>
 
   <section
     v-if="celebracionVisible"
@@ -371,12 +798,14 @@ export default defineComponent({
     tabindex="-1"
   >
     <div class="celebracion-panel">
-      <p class="celebracion-eyebrow">Completada</p>
-      <h2 id="celebracion-titulo">¡Partida completada!</h2>
-      <p id="celebracion-texto">Has encontrado las {{ totalObjetivos }} palabras.</p>
+      <p class="celebracion-eyebrow">{{ t.celebracionRotulo }}</p>
+      <h2 id="celebracion-titulo">{{ t.celebracionTitulo }}</h2>
+      <p id="celebracion-texto">{{ celebracionTexto }}</p>
       <div class="celebracion-acciones">
-        <button class="boton boton-primario" type="button" @click="nuevaPartida">Nueva partida</button>
-        <button class="boton" type="button" @click="verTablero">Ver el tablero</button>
+        <button class="boton boton-primario" type="button" @click="nuevaPartida">
+          {{ t.nuevaPartida }}
+        </button>
+        <button class="boton" type="button" @click="verTablero">{{ t.verTablero }}</button>
       </div>
     </div>
   </section>
@@ -396,6 +825,13 @@ export default defineComponent({
   gap: 1rem;
   padding-bottom: 0.75rem;
   border-bottom: 1px solid var(--lexi-borde);
+}
+
+.acciones-cabecera {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .marca {
@@ -464,6 +900,11 @@ export default defineComponent({
   margin: 0.25rem 0 0;
   color: var(--lexi-texto-suave);
   font-size: 0.95rem;
+}
+
+.titulo-categoria .modo-activo {
+  color: var(--lexi-texto-suave);
+  font-size: 0.85rem;
 }
 
 .tablero {
@@ -698,6 +1139,143 @@ export default defineComponent({
   opacity: 1;
   visibility: visible;
   transition-delay: 0s;
+}
+
+.configuracion {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  overflow-y: auto;
+  background: color-mix(in srgb, var(--lexi-fondo) 84%, transparent);
+}
+
+.configuracion-panel {
+  width: 100%;
+  max-width: 38rem;
+  max-height: calc(100vh - 2rem);
+  padding: clamp(1rem, 3vw, 1.5rem);
+  overflow-y: auto;
+  background: var(--lexi-superficie);
+  border: 1px solid var(--lexi-borde);
+  border-radius: 0.75rem;
+}
+
+.configuracion-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.configuracion-cabecera h2 {
+  margin: 0;
+  font-size: clamp(1.15rem, 4vw, 1.4rem);
+}
+
+.configuracion-cuerpo {
+  margin-top: 1rem;
+}
+
+.grupo {
+  margin: 0 0 0.9rem;
+  padding: 0.65rem 0.9rem 0.85rem;
+  border: 1px solid var(--lexi-borde);
+  border-radius: 0.5rem;
+}
+
+.grupo legend {
+  padding: 0 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.6rem;
+}
+
+.campos > label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+
+.opcion {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+
+.direcciones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+  gap: 0.35rem;
+}
+
+.configuracion select,
+.configuracion input[type="number"],
+.configuracion textarea {
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  color: var(--lexi-texto);
+  font: inherit;
+  font-size: 0.9rem;
+  background: var(--lexi-fondo);
+  border: 1px solid var(--lexi-borde);
+  border-radius: 0.375rem;
+}
+
+.configuracion textarea {
+  resize: vertical;
+}
+
+.configuracion :focus-visible {
+  outline: 2px solid var(--lexi-foco);
+  outline-offset: 2px;
+}
+
+.ayuda {
+  margin: 0.4rem 0 0;
+  color: var(--lexi-texto-suave);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.mensaje-error {
+  margin: 0 0 0.9rem;
+  padding: 0.6rem 0.75rem;
+  background: var(--lexi-fondo);
+  border: 1px solid var(--lexi-encontrada-3);
+  border-radius: 0.5rem;
+}
+
+.mensaje-error-titulo {
+  margin: 0 0 0.2rem;
+  font-weight: 600;
+}
+
+.mensaje-error p,
+.mensaje-error ul {
+  margin: 0.2rem 0;
+  color: var(--lexi-texto-suave);
+  font-size: 0.85rem;
+}
+
+.mensaje-error ul {
+  padding-left: 1.1rem;
+}
+
+.configuracion-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.6rem;
 }
 
 .celebracion {
