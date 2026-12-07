@@ -106,7 +106,7 @@ async function montar(estado: EstadoPartida = estadoDeOchoDirecciones()) {
   vm(wrapper).estado = estado;
   await wrapper.vm.$nextTick();
 
-  const svg = wrapper.get("svg").element as SVGSVGElement;
+  const svg = wrapper.get("svg.tablero").element as SVGSVGElement;
   svg.getBoundingClientRect = () =>
     ({
       ...CAJA,

@@ -1,0 +1,125 @@
+/*
+ * LEXIGRID — sistema de diseño (RF-87).
+ * Fuente única de tokens y tipografías. Documentación: docs/DESIGN.md.
+ *
+ * Tema: el modo claro es el valor inicial; `prefers-color-scheme: dark` activa el
+ * oscuro y el atributo `data-theme="light|dark"` en <html> lo fuerza. El bloque
+ * oscuro aparece dos veces a propósito (media y atributo); la prueba
+ * src/interfaz/tema.test.ts comprueba que no divergen.
+ */
+
+/* Tipografías locales, sin CDN (RF-90). Licencia y fecha: docs/DESIGN.md (RF-48). */
+@font-face {
+  font-family: "Fira Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/fira-sans-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Fira Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/fira-sans-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Fira Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/fira-sans-600.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Fira Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/fira-sans-700.woff2") format("woff2");
+}
+
+/* Inconsolata variable (400–700) para letras e indicadores numéricos. */
+@font-face {
+  font-family: "Inconsolata";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/inconsolata-var.woff2") format("woff2");
+}
+
+:root {
+  --lexi-fuente-interfaz: "Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --lexi-fuente-letras: "Inconsolata", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Modo claro: fondos cálidos y acentos verdes. */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --lexi-fondo: #fbf7f0;
+  --lexi-superficie: #f2ebdd;
+  --lexi-texto: #1d2b24;
+  --lexi-texto-suave: #4f5d51;
+  --lexi-borde: #d8cdb8;
+  --lexi-foco: #0b6b45;
+  --lexi-letra: #24352c;
+  --lexi-encontrada-1: #1a6b45;
+  --lexi-encontrada-2: #8a5a00;
+  --lexi-encontrada-3: #a63d2f;
+  --lexi-encontrada-4: #5b4b9e;
+  --lexi-provisional: #0f5f8a;
+  --lexi-logo-fondo: #1d2b24;
+  --lexi-logo-celda: #4f5d51;
+  --lexi-logo-acento: #86d9a8;
+}
+
+/* Modo oscuro: fondos azul noche, superficies diferenciadas y acentos turquesa. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --lexi-fondo: #0b1320;
+    --lexi-superficie: #131f31;
+    --lexi-texto: #e8eef7;
+    --lexi-texto-suave: #a9b7cc;
+    --lexi-borde: #2a3a52;
+    --lexi-foco: #7dd3fc;
+    --lexi-letra: #dbe6f2;
+    --lexi-encontrada-1: #5eead4;
+    --lexi-encontrada-2: #fbbf24;
+    --lexi-encontrada-3: #fda4af;
+    --lexi-encontrada-4: #c4b5fd;
+    --lexi-provisional: #bef264;
+    --lexi-logo-fondo: #131f31;
+    --lexi-logo-celda: #33506b;
+    --lexi-logo-acento: #5eead4;
+  }
+}
+
+/* Forzado explícito del modo oscuro; debe coincidir con el bloque de la media query. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --lexi-fondo: #0b1320;
+  --lexi-superficie: #131f31;
+  --lexi-texto: #e8eef7;
+  --lexi-texto-suave: #a9b7cc;
+  --lexi-borde: #2a3a52;
+  --lexi-foco: #7dd3fc;
+  --lexi-letra: #dbe6f2;
+  --lexi-encontrada-1: #5eead4;
+  --lexi-encontrada-2: #fbbf24;
+  --lexi-encontrada-3: #fda4af;
+  --lexi-encontrada-4: #c4b5fd;
+  --lexi-provisional: #bef264;
+  --lexi-logo-fondo: #131f31;
+  --lexi-logo-celda: #33506b;
+  --lexi-logo-acento: #5eead4;
+}
+
+body {
+  background: var(--lexi-fondo);
+  color: var(--lexi-texto);
+  font-family: var(--lexi-fuente-interfaz);
+}

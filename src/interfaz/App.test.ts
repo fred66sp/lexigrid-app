@@ -12,7 +12,7 @@ describe("tablero estático", () => {
   it("representa el tablero del dominio con una caja SVG y letras text", () => {
     const { partida } = crearPartidaInicial();
     const wrapper = mount(App);
-    const svg = wrapper.get("svg");
+    const svg = wrapper.get("svg.tablero");
 
     expect(svg.attributes("viewBox")).toBe(`0 0 ${partida.tablero.columnas} ${partida.tablero.filas}`);
 

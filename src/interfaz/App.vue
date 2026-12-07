@@ -158,7 +158,21 @@ export default defineComponent({
 
 <template>
   <main class="partida">
-    <h1>LEXIGRID</h1>
+    <h1 class="marca">
+      <svg class="marca-logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <rect class="logo-fondo" x="0.5" y="0.5" width="31" height="31" rx="7" />
+        <rect class="logo-celda" x="13" y="6" width="5.5" height="5.5" rx="1.2" />
+        <rect class="logo-celda" x="20" y="6" width="5.5" height="5.5" rx="1.2" />
+        <rect class="logo-celda" x="13" y="13" width="5.5" height="5.5" rx="1.2" />
+        <rect class="logo-celda" x="20" y="13" width="5.5" height="5.5" rx="1.2" />
+        <rect class="logo-acento" x="6" y="6" width="5.5" height="5.5" rx="1.2" />
+        <rect class="logo-acento" x="6" y="13" width="5.5" height="5.5" rx="1.2" />
+        <rect class="logo-acento" x="6" y="20" width="5.5" height="5.5" rx="1.2" />
+        <rect class="logo-acento" x="13" y="20" width="5.5" height="5.5" rx="1.2" />
+        <rect class="logo-acento" x="20" y="20" width="5.5" height="5.5" rx="1.2" />
+      </svg>
+      <span>LEXIGRID</span>
+    </h1>
     <svg
       class="tablero"
       :viewBox="viewBox"
@@ -209,35 +223,68 @@ export default defineComponent({
   padding: 1rem;
 }
 
+.marca {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0 0 1rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.marca-logo {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+}
+
+.logo-fondo {
+  fill: var(--lexi-logo-fondo);
+}
+
+.logo-celda {
+  fill: var(--lexi-logo-celda);
+}
+
+.logo-acento {
+  fill: var(--lexi-logo-acento);
+}
+
 .tablero {
   display: block;
   width: 100%;
   height: auto;
-  background: #f8fafc;
+  background: var(--lexi-superficie);
+  font-family: var(--lexi-fuente-letras);
   user-select: none;
 }
 
 .tablero:focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--lexi-foco);
   outline-offset: 2px;
 }
 
 .celda {
-  fill: #1e293b;
+  fill: var(--lexi-letra);
 }
 
 .celda.encontrada {
-  fill: #b45309;
+  fill: var(--lexi-encontrada-1);
   font-weight: 700;
 }
 
 .celda.provisional {
-  fill: #0e7490;
+  fill: var(--lexi-provisional);
   font-weight: 700;
 }
 
 .tablero:focus .celda.cursor {
-  fill: #2563eb;
+  fill: var(--lexi-foco);
   text-decoration: underline;
+}
+
+.objetivos {
+  color: var(--lexi-texto-suave);
 }
 </style>
