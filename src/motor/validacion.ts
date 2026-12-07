@@ -1,13 +1,6 @@
 import { normalizar } from "../comun/normalizacion.ts";
 import { DIRECCIONES_OCHO, direccionesDeLectura, vectorDe } from "./direcciones.ts";
-import type {
-  Colocacion,
-  Coordenada,
-  Direccion,
-  Partida,
-  ResultadoValidacion,
-  Tablero,
-} from "./tipos.ts";
+import type { Colocacion, Coordenada, Direccion, Partida, ResultadoValidacion, Tablero } from "./tipos.ts";
 
 /** Firma canónica e independiente del sentido de un recorrido de celdas. */
 function firmaRecorrido(celdas: readonly Coordenada[]): string {
@@ -90,8 +83,12 @@ export function validarPartida(
   const problemas: string[] = [];
   const { tablero } = partida;
 
-  if (!Number.isInteger(tablero.filas) || tablero.filas <= 0 ||
-      !Number.isInteger(tablero.columnas) || tablero.columnas <= 0) {
+  if (
+    !Number.isInteger(tablero.filas) ||
+    tablero.filas <= 0 ||
+    !Number.isInteger(tablero.columnas) ||
+    tablero.columnas <= 0
+  ) {
     problemas.push("I-01: dimensiones de tablero inválidas");
     return { valida: false, problemas };
   }
@@ -113,9 +110,7 @@ export function validarPartida(
     }
   }
 
-  const lectura = direccionesDeLectura(
-    direccionesValidasSinDuplicados(direccionesPermitidas, problemas),
-  );
+  const lectura = direccionesDeLectura(direccionesValidasSinDuplicados(direccionesPermitidas, problemas));
 
   for (const colocacion of tablero.colocaciones) {
     validarColocacion(tablero, colocacion, direccionesPermitidas, problemas);
@@ -184,25 +179,33 @@ function validarColocacion(
   }));
 
   if (colocacion.celdas.length !== celdas.length) {
-    problemas.push(`I-02: ${etiqueta} declara ${colocacion.celdas.length} celdas y tiene ${celdas.length} letras`);
+    problemas.push(
+      `I-02: ${etiqueta} declara ${colocacion.celdas.length} celdas y tiene ${celdas.length} letras`,
+    );
   }
   if (!esCoordenadaEntera(colocacion.inicio) || !esCoordenadaEntera(colocacion.fin)) {
     problemas.push(`I-03: ${etiqueta} tiene coordenadas no enteras o negativas`);
     return;
   }
-  if (colocacion.fin.fila !== celdas[celdas.length - 1]?.fila ||
-      colocacion.fin.columna !== celdas[celdas.length - 1]?.columna) {
+  if (
+    colocacion.fin.fila !== celdas[celdas.length - 1]?.fila ||
+    colocacion.fin.columna !== celdas[celdas.length - 1]?.columna
+  ) {
     problemas.push(`I-02: ${etiqueta} declara un final incoherente con su dirección`);
   }
   if (!iguales(colocacion.celdas, celdas)) {
     problemas.push(`I-02: ${etiqueta} declara celdas incoherentes con inicio, fin y dirección`);
   }
 
-  const tableroCompleto = tablero.celdas.length >= tablero.filas &&
-    tablero.celdas.every((fila) => fila.length >= tablero.columnas);
+  const tableroCompleto =
+    tablero.celdas.length >= tablero.filas && tablero.celdas.every((fila) => fila.length >= tablero.columnas);
   celdas.forEach((celda, paso) => {
-    if (celda.fila < 0 || celda.fila >= tablero.filas ||
-        celda.columna < 0 || celda.columna >= tablero.columnas) {
+    if (
+      celda.fila < 0 ||
+      celda.fila >= tablero.filas ||
+      celda.columna < 0 ||
+      celda.columna >= tablero.columnas
+    ) {
       problemas.push(`I-03: ${etiqueta} sale de los límites en (${celda.fila}, ${celda.columna})`);
       return;
     }

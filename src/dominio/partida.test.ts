@@ -4,9 +4,8 @@
  * la geometría a mano.
  */
 import { describe, expect, it } from "vitest";
-import type { Direccion, Partida } from "../motor/index.ts";
+import type { Coordenada, Direccion, Partida } from "../motor/index.ts";
 import { DIRECCIONES_OCHO, generar } from "../motor/index.ts";
-import type { Coordenada } from "../motor/index.ts";
 import {
   cancelarSeleccion,
   completarSeleccion,
@@ -71,12 +70,37 @@ describe("rechazos motivados (RF-26, RF-30)", () => {
 
   it.each<[string, Coordenada[], string]>([
     ["vacía", [], "trayectoria_vacia"],
-    ["fuera de límites", [{ fila: 0, columna: 0 }, { fila: -1, columna: 0 }], "fuera_del_tablero"],
-    ["salto de celda", [{ fila: 0, columna: 0 }, { fila: 0, columna: 2 }], "trayectoria_discontinua"],
-    ["celda repetida", [{ fila: 0, columna: 0 }, { fila: 0, columna: 0 }], "trayectoria_discontinua"],
+    [
+      "fuera de límites",
+      [
+        { fila: 0, columna: 0 },
+        { fila: -1, columna: 0 },
+      ],
+      "fuera_del_tablero",
+    ],
+    [
+      "salto de celda",
+      [
+        { fila: 0, columna: 0 },
+        { fila: 0, columna: 2 },
+      ],
+      "trayectoria_discontinua",
+    ],
+    [
+      "celda repetida",
+      [
+        { fila: 0, columna: 0 },
+        { fila: 0, columna: 0 },
+      ],
+      "trayectoria_discontinua",
+    ],
     [
       "cambio de dirección",
-      [{ fila: 0, columna: 0 }, { fila: 1, columna: 1 }, { fila: 1, columna: 2 }],
+      [
+        { fila: 0, columna: 0 },
+        { fila: 1, columna: 1 },
+        { fila: 1, columna: 2 },
+      ],
       "trayectoria_no_recta",
     ],
     ["una sola celda", [{ fila: 0, columna: 0 }], "sin_coincidencia"],
@@ -139,15 +163,10 @@ describe("estado de partida (RF-28, RF-34, C-05, C-08)", () => {
     const [primera, segunda] = inicial.objetivos;
     if (!primera || !segunda) throw new Error("La partida no tiene dos objetivos");
 
-    const estado = completarSeleccion(
-      completarSeleccion(inicial, primera.celdas),
-      segunda.celdas,
-    );
+    const estado = completarSeleccion(completarSeleccion(inicial, primera.celdas), segunda.celdas);
     expect(estado.encontradas).toHaveLength(2);
 
-    const esperadas = new Set(
-      [...primera.celdas, ...segunda.celdas].map((c) => `${c.fila}:${c.columna}`),
-    );
+    const esperadas = new Set([...primera.celdas, ...segunda.celdas].map((c) => `${c.fila}:${c.columna}`));
     for (let fila = 0; fila < estado.partida.tablero.filas; fila += 1) {
       for (let columna = 0; columna < estado.partida.tablero.columnas; columna += 1) {
         const celda = { fila, columna };

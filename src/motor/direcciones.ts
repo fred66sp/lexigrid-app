@@ -1,4 +1,4 @@
-import type { Direccion, Coordenada } from "./tipos.ts";
+import type { Coordenada, Direccion } from "./tipos.ts";
 
 export interface VectorDireccion {
   nombre: Direccion;
@@ -24,9 +24,7 @@ export const DIRECCIONES: readonly VectorDireccion[] = [
 /** Atajo para el catálogo completo de nombres de dirección. */
 export const DIRECCIONES_OCHO: readonly Direccion[] = DIRECCIONES.map((d) => d.nombre);
 
-const POR_NOMBRE = new Map<Direccion, VectorDireccion>(
-  DIRECCIONES.map((vector) => [vector.nombre, vector]),
-);
+const POR_NOMBRE = new Map<Direccion, VectorDireccion>(DIRECCIONES.map((vector) => [vector.nombre, vector]));
 
 export function vectorDe(nombre: Direccion): VectorDireccion {
   const vector = POR_NOMBRE.get(nombre);

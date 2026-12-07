@@ -4,14 +4,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { normalizar } from "../comun/normalizacion.ts";
-import {
-  CATEGORIAS,
-  IDIOMAS,
-  VERSION_CONTENIDO,
-  listarCategorias,
-  obtenerDiccionario,
-} from "./index.ts";
 import type { Idioma } from "./index.ts";
+import { CATEGORIAS, IDIOMAS, listarCategorias, obtenerDiccionario, VERSION_CONTENIDO } from "./index.ts";
 
 /** Alfabeto admitido por idioma: minúsculas y, en español, tildes, diéresis y ñ. */
 const ALFABETO: Record<Idioma, RegExp> = {

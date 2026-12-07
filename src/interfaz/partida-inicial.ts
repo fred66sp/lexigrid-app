@@ -4,8 +4,8 @@
  * semilla es composición de la aplicación (C-13); el dominio no la conoce.
  */
 import { obtenerDiccionario } from "../diccionarios/index.ts";
-import { crearEstadoPartida } from "../dominio/partida.ts";
 import type { EstadoPartida } from "../dominio/partida.ts";
+import { crearEstadoPartida } from "../dominio/partida.ts";
 import { DIRECCIONES_OCHO, generar } from "../motor/index.ts";
 
 const ALFABETO = [..."ABCDEFGHIJKLMNÑOPQRSTUVWXYZ"];

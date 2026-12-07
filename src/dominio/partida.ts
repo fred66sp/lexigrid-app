@@ -103,10 +103,7 @@ function coincideConObjetivo(trayectoria: Trayectoria, objetivo: Colocacion): bo
  * recta continua dentro del tablero y coincidir con una colocación objetivo en
  * cualquiera de las ocho direcciones y en ambos sentidos (RF-26, RF-27).
  */
-export function validarTrayectoria(
-  estado: EstadoPartida,
-  trayectoria: Trayectoria,
-): ResultadoSeleccion {
+export function validarTrayectoria(estado: EstadoPartida, trayectoria: Trayectoria): ResultadoSeleccion {
   if (trayectoria.length === 0) return { valida: false, motivo: "trayectoria_vacia" };
   for (const celda of trayectoria) {
     if (!estaDentro(estado.partida.tablero, celda)) {
@@ -117,9 +114,7 @@ export function validarTrayectoria(
   const problema = esTrayectoriaRecta(trayectoria);
   if (problema) return { valida: false, motivo: problema };
 
-  const colocacion = estado.objetivos.find((objetivo) =>
-    coincideConObjetivo(trayectoria, objetivo),
-  );
+  const colocacion = estado.objetivos.find((objetivo) => coincideConObjetivo(trayectoria, objetivo));
   if (!colocacion) return { valida: false, motivo: "sin_coincidencia" };
   return { valida: true, colocacion };
 }
@@ -138,10 +133,7 @@ export function cancelarSeleccion(estado: EstadoPartida): EstadoPartida {
  * Cierra una selección: si coincide, registra la colocación como encontrada y
  * limpia la provisional; si no coincide, cancela sin tocar encontradas (RF-30).
  */
-export function completarSeleccion(
-  estado: EstadoPartida,
-  trayectoria: Trayectoria,
-): EstadoPartida {
+export function completarSeleccion(estado: EstadoPartida, trayectoria: Trayectoria): EstadoPartida {
   const resultado = validarTrayectoria(estado, trayectoria);
   if (!resultado.valida) return cancelarSeleccion(estado);
 

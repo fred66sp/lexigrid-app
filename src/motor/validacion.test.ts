@@ -42,7 +42,9 @@ describe("validador independiente (RF-07, RF-08)", () => {
 
   it("detecta una celda vacía (I-01)", () => {
     const partida = JSON.parse(JSON.stringify(partidaValida())) as Partida;
-    partida.tablero.celdas[0]![0] = "";
+    const primeraFila = partida.tablero.celdas[0];
+    if (!primeraFila) throw new Error("Sin primera fila");
+    primeraFila[0] = "";
     expect(validarPartida(partida, [...DIRECCIONES_OCHO]).problemas).toContainEqual(
       expect.stringContaining("I-01"),
     );

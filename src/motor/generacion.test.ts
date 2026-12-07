@@ -25,20 +25,15 @@ function firma(partida: Partida): string {
 function celdasDe(partida: Partida, indice: number): string {
   const colocacion = partida.objetivos[indice];
   if (!colocacion) throw new Error(`Colocación ${indice} inexistente`);
-  return colocacion.celdas
-    .map((c) => partida.tablero.celdas[c.fila]?.[c.columna] ?? "")
-    .join("");
+  return colocacion.celdas.map((c) => partida.tablero.celdas[c.fila]?.[c.columna] ?? "").join("");
 }
 
 describe("reproducibilidad (RF-02, RF-14, I-08)", () => {
-  it.each([0, 1, 7, 42, 1234, 0xffffffff])(
-    "la semilla %i produce la misma partida dos veces",
-    (semilla) => {
-      const primera = generar(configuracion({ semilla }));
-      const segunda = generar(configuracion({ semilla }));
-      expect(firma(segunda)).toBe(firma(primera));
-    },
-  );
+  it.each([0, 1, 7, 42, 1234, 0xffffffff])("la semilla %i produce la misma partida dos veces", (semilla) => {
+    const primera = generar(configuracion({ semilla }));
+    const segunda = generar(configuracion({ semilla }));
+    expect(firma(segunda)).toBe(firma(primera));
+  });
 
   it("semillas distintas producen tableros distintos", () => {
     const tableros = new Set(
@@ -146,11 +141,9 @@ describe("validez y ambigüedad (I-02, I-05, I-06, RF-07, RF-08)", () => {
       expect(resultado.problemas).toEqual([]);
 
       for (const colocacion of partida.objetivos) {
-        const trayectorias = buscarTrayectorias(
-          partida.tablero,
-          colocacion.textoNormalizado,
-          [...DIRECCIONES_OCHO],
-        );
+        const trayectorias = buscarTrayectorias(partida.tablero, colocacion.textoNormalizado, [
+          ...DIRECCIONES_OCHO,
+        ]);
         expect(trayectorias).toHaveLength(1);
         expect(trayectorias[0]).toEqual(colocacion.celdas);
       }

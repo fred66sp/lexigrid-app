@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DIRECCIONES_OCHO } from "./direcciones.ts";
-import { ErrorGeneracion, esErrorGeneracion } from "./errores.ts";
-import { generar } from "./generacion.ts";
 import type { CodigoErrorMotor } from "./errores.ts";
+import { type ErrorGeneracion, esErrorGeneracion } from "./errores.ts";
+import { generar } from "./generacion.ts";
 import type { ConfiguracionMotor, Partida } from "./tipos.ts";
 
 const ALFABETO = [..."ABCDEFGHIJKLMNÑOPQRSTUVWXYZ"];
@@ -63,10 +63,7 @@ describe("errores comprensibles (RF-11, I-10)", () => {
   });
 
   it("rechaza una dirección desconocida", () => {
-    esperarCodigo(
-      configuracion({ direcciones: ["NORTE" as never] }),
-      "CONFIGURACION_INVALIDA",
-    );
+    esperarCodigo(configuracion({ direcciones: ["NORTE" as never] }), "CONFIGURACION_INVALIDA");
   });
 
   it("rechaza palabras vacías o con espacios", () => {

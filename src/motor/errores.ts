@@ -17,12 +17,7 @@ export class ErrorGeneracion extends Error {
   /** Qué puede hacer el llamante o la persona usuaria para corregirlo. */
   readonly accionSugerida: string;
 
-  constructor(
-    codigo: CodigoErrorMotor,
-    mensaje: string,
-    detalle: string,
-    accionSugerida: string,
-  ) {
+  constructor(codigo: CodigoErrorMotor, mensaje: string, detalle: string, accionSugerida: string) {
     super(`${mensaje} — ${detalle}`);
     this.name = "ErrorGeneracion";
     this.codigo = codigo;

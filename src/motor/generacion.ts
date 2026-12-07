@@ -1,16 +1,9 @@
 import { normalizar } from "../comun/normalizacion.ts";
 import { DIRECCIONES_OCHO, direccionesDeLectura, vectorDe } from "./direcciones.ts";
 import { ErrorGeneracion } from "./errores.ts";
-import { crearPrng, derivarSemilla } from "./prng.ts";
 import type { Prng } from "./prng.ts";
-import type {
-  Colocacion,
-  ConfiguracionMotor,
-  Coordenada,
-  Direccion,
-  Partida,
-  Tablero,
-} from "./tipos.ts";
+import { crearPrng, derivarSemilla } from "./prng.ts";
+import type { Colocacion, ConfiguracionMotor, Coordenada, Direccion, Partida, Tablero } from "./tipos.ts";
 import { buscarTrayectorias } from "./validacion.ts";
 
 /**
@@ -51,27 +44,16 @@ interface FalloIntento {
 }
 
 function errorConfiguracion(detalle: string, accion: string): ErrorGeneracion {
-  return new ErrorGeneracion(
-    "CONFIGURACION_INVALIDA",
-    "Configuración de partida inválida",
-    detalle,
-    accion,
-  );
+  return new ErrorGeneracion("CONFIGURACION_INVALIDA", "Configuración de partida inválida", detalle, accion);
 }
 
 function enteroEnRango(valor: number, minimo: number, maximo: number): boolean {
   return Number.isInteger(valor) && valor >= minimo && valor <= maximo;
 }
 
-function cabeEnDireccion(
-  largo: number,
-  direccion: Direccion,
-  filas: number,
-  columnas: number,
-): boolean {
+function cabeEnDireccion(largo: number, direccion: Direccion, filas: number, columnas: number): boolean {
   const vector = vectorDe(direccion);
-  return Math.abs(vector.fila) * (largo - 1) < filas &&
-    Math.abs(vector.columna) * (largo - 1) < columnas;
+  return Math.abs(vector.fila) * (largo - 1) < filas && Math.abs(vector.columna) * (largo - 1) < columnas;
 }
 
 /** Valida la configuración completa antes de gastar presupuesto (RF-11). */
@@ -80,10 +62,7 @@ function validarConfiguracion(config: ConfiguracionMotor): {
   intentosMaximos: number;
   semilla: number;
 } {
-  if (
-    !enteroEnRango(config.filas, 1, MAXIMO_LADO) ||
-    !enteroEnRango(config.columnas, 1, MAXIMO_LADO)
-  ) {
+  if (!enteroEnRango(config.filas, 1, MAXIMO_LADO) || !enteroEnRango(config.columnas, 1, MAXIMO_LADO)) {
     throw errorConfiguracion(
       `Las dimensiones deben ser enteros entre 1 y ${MAXIMO_LADO}; recibido ${config.filas}×${config.columnas}`,
       `Usa un tablero de entre 1 y ${MAXIMO_LADO} filas y columnas`,
@@ -102,10 +81,7 @@ function validarConfiguracion(config: ConfiguracionMotor): {
     );
   }
   if (!Array.isArray(config.direcciones) || config.direcciones.length === 0) {
-    throw errorConfiguracion(
-      "No hay direcciones permitidas",
-      "Permite al menos una de las ocho direcciones",
-    );
+    throw errorConfiguracion("No hay direcciones permitidas", "Permite al menos una de las ocho direcciones");
   }
   const direcciones = new Set<Direccion>();
   for (const nombre of config.direcciones) {
@@ -127,16 +103,12 @@ function validarConfiguracion(config: ConfiguracionMotor): {
     );
   }
   for (const caracter of config.relleno) {
-    if (
-      typeof caracter !== "string" ||
-      [...caracter].length !== 1 ||
-      normalizar(caracter) !== caracter
-    ) {
+    if (typeof caracter !== "string" || [...caracter].length !== 1 || normalizar(caracter) !== caracter) {
       throw new ErrorGeneracion(
         "RELLENO_INVALIDO",
         "Carácter de relleno inválido",
         `${JSON.stringify(caracter)} no es un único carácter normalizado en mayúsculas`,
-        "Usa caracteres sueltos ya normalizados, como \"A\" o \"Ñ\"",
+        'Usa caracteres sueltos ya normalizados, como "A" o "Ñ"',
       );
     }
   }
@@ -315,9 +287,7 @@ function intentarTablero(
     });
   }
 
-  const completas = celdas.map((fila) =>
-    fila.map((celda) => celda ?? prng.elegir(config.relleno)),
-  );
+  const completas = celdas.map((fila) => fila.map((celda) => celda ?? prng.elegir(config.relleno)));
   const tablero: Tablero = { filas, columnas, celdas: completas, colocaciones };
   const lectura = direccionesDeLectura(config.direcciones);
 
@@ -352,9 +322,7 @@ export function generar(config: ConfiguracionMotor): Partida {
     const prng = crearPrng(derivarSemilla(semilla, intento));
     // El orden es mezcla sembrada y luego longitud descendente, para que las
     // palabras largas tengan más libertad y el resultado dependa de la semilla.
-    const ordenadas = prng
-      .mezclar(palabras)
-      .sort((a, b) => b.normalizado.length - a.normalizado.length);
+    const ordenadas = prng.mezclar(palabras).sort((a, b) => b.normalizado.length - a.normalizado.length);
     const resultado = intentarTablero(ordenadas, config, prng);
     if ("motivo" in resultado) {
       ultimoMotivo = resultado.motivo;

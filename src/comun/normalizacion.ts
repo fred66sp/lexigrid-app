@@ -11,7 +11,5 @@ const PLACEHOLDER_Ñ = "\uE000"; // punto de la Zona de Uso Privado, sin uso en 
 export function normalizar(texto: string): string {
   const protegida = texto.normalize("NFD").replace(/n\u0303/gi, PLACEHOLDER_Ñ);
   const sinMarcas = protegida.replace(/\p{M}/gu, "");
-  return sinMarcas.replace(/./gu, (ch) =>
-    ch === PLACEHOLDER_Ñ ? "Ñ" : ch.toUpperCase(),
-  );
+  return sinMarcas.replace(/./gu, (ch) => (ch === PLACEHOLDER_Ñ ? "Ñ" : ch.toUpperCase()));
 }

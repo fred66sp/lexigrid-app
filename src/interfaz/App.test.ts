@@ -14,15 +14,11 @@ describe("tablero estático", () => {
     const wrapper = mount(App);
     const svg = wrapper.get("svg");
 
-    expect(svg.attributes("viewBox")).toBe(
-      `0 0 ${partida.tablero.columnas} ${partida.tablero.filas}`,
-    );
+    expect(svg.attributes("viewBox")).toBe(`0 0 ${partida.tablero.columnas} ${partida.tablero.filas}`);
 
     const letras = wrapper.findAll("text");
     expect(letras).toHaveLength(partida.tablero.filas * partida.tablero.columnas);
-    expect(letras.map((letra) => letra.text()).join("")).toBe(
-      partida.tablero.celdas.flat().join(""),
-    );
+    expect(letras.map((letra) => letra.text()).join("")).toBe(partida.tablero.celdas.flat().join(""));
     for (const letra of letras) {
       expect(letra.attributes("x")).toBeDefined();
       expect(letra.attributes("y")).toBeDefined();
@@ -39,8 +35,6 @@ describe("tablero estático", () => {
   it("el resaltado se deriva del estado de dominio, sin encontradas al inicio", () => {
     const wrapper = mount(App);
     expect(wrapper.findAll("text.encontrada")).toHaveLength(0);
-    expect(wrapper.findAll("text")).toHaveLength(
-      crearPartidaInicial().partida.tablero.celdas.flat().length,
-    );
+    expect(wrapper.findAll("text")).toHaveLength(crearPartidaInicial().partida.tablero.celdas.flat().length);
   });
 });

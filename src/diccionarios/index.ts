@@ -4,11 +4,11 @@
  * Sin motor, interfaz, DOM, persistencia ni red: solo datos y derivaciones.
  */
 import { normalizar } from "../comun/normalizacion.ts";
-import { CATEGORIAS, VERSION_CONTENIDO } from "./catalogo.ts";
 import type { Categoria, Idioma } from "./catalogo.ts";
+import { CATEGORIAS, VERSION_CONTENIDO } from "./catalogo.ts";
 
-export { CATEGORIAS, IDIOMAS, VERSION_CONTENIDO } from "./catalogo.ts";
 export type { Categoria, Idioma } from "./catalogo.ts";
+export { CATEGORIAS, IDIOMAS, VERSION_CONTENIDO } from "./catalogo.ts";
 
 /** Una palabra lista para el motor, con su clave normalizada (I-12). */
 export interface Palabra {
