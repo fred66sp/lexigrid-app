@@ -2,10 +2,10 @@
 
 Contrato visual del producto (RF-85 a RF-89, RNF-02, RNF-19). La fuente única de
 tokens y tipografías es `src/interfaz/tema.css`; este documento la explica y
-registra las decisiones que afectan a terceros. Este corte materializa el layout
-de escritorio y móvil, el selector de apariencia, la iconografía, los tooltips,
-el indicador de progreso, la celebración y el movimiento; la persistencia de la
-apariencia queda declarada para tk-7.
+registra las decisiones que afectan a terceros. Este contrato cubre el layout de
+escritorio y móvil, el selector de apariencia, la iconografía, los tooltips, el
+indicador de progreso, el resumen final, el movimiento, la gestión de partidas,
+las ayudas, la puntuación, la progresión y las preferencias persistidas.
 
 ## Identidad
 
@@ -34,11 +34,12 @@ Mecanismo en `src/interfaz/tema.css`:
 
 El **selector de apariencia** de la cabecera es un único botón con icono de sol o
 luna. Al pulsarlo, `App.vue` escribe `data-theme` en `<html>` y el cambio es
-inmediato: no recarga, no hay JavaScript de tema en la carga inicial y no se usa
-`localStorage` (la persistencia es material de tk-7). Si no hay tema forzado, el
-icono y el nombre accesible reflejan la preferencia del sistema; `matchMedia` se
-consulta con guarda porque jsdom no lo implementa. No hay opción explícita
-«sistema»: una vez elegido un modo, el botón alterna entre claro y oscuro.
+inmediato: no recarga y no hay JavaScript de tema en la carga inicial. La
+elección se guarda como preferencia en el puerto de persistencia
+(`src/persistencia/`) y se restaura al abrir. Si no hay tema forzado, el icono y
+el nombre accesible reflejan la preferencia del sistema; `matchMedia` se consulta
+con guarda porque jsdom no lo implementa. No hay opción explícita «sistema»: una
+vez elegido un modo, el botón alterna entre claro y oscuro.
 Limitación declarada: si el sistema cambia de modo con la página abierta y no hay
 tema forzado, el CSS reacciona pero el icono no se reevalúa hasta recargar.
 
@@ -168,11 +169,13 @@ completa, no un panel embebido en contenedores distintos), así que un umbral
 `min-width: 54rem` basta y evita la complejidad de declarar contenedores
 nombrados.
 
-- **Estructura:** `header.cabecera` (logotipo y selector de apariencia),
-  `section.zona-tablero` (título y descripción de categoría, tablero y control
-  de nueva partida) y `aside.panel` (progreso y palabras objetivo). El orden del
-  documento es cabecera → categoría → tablero → controles → panel, que es el
-  orden de lectura y de tabulación en ambas composiciones.
+- **Estructura:** `header.cabecera` (logotipo, apariencia, configuración,
+  desafío diario y progresión), `section.zona-tablero` (título y descripción de
+  categoría, tiempo, tablero, nueva partida, gestión pausa/reanudar/reiniciar/
+  abandonar y ayudas) y `aside.panel` (progreso y palabras objetivo). El orden
+  del documento es cabecera → categoría → tablero → controles → panel, que es el
+  orden de lectura y de tabulación en ambas composiciones. Los botones de gestión
+  y ayuda se reparten en filas que envuelven en móvil sin desbordar.
 - **Escritorio (≥ 54rem):** `.juego` usa
   `grid-template-columns: minmax(0, 1fr) minmax(0, 19rem)`. El tablero es el
   elemento protagonista (hasta 34rem) y el panel queda a la derecha, con
@@ -203,6 +206,12 @@ icono nunca añade una segunda etiqueta ni foco.
 | `claro` | Selector con tema oscuro activo | Sol (acción: pasar a claro) |
 | `oscuro` | Selector con tema claro activo | Luna (acción: pasar a oscuro) |
 | `encontrada` | Palabra resuelta en el panel | Marca de verificación |
+| `pausa` | Control de pausa | Dos barras verticales |
+| `reanudar` | Control de reanudación | Triángulo de reproducción |
+| `abandonar` | Control de abandono | Aspa |
+| `progreso` | Acceso al panel de progresión | Barras de un gráfico |
+| `desafio` | Acceso al desafío diario | Calendario |
+| `nueva` | Nueva partida y reinicio | Flecha circular |
 
 Tamaño: `1.25rem` por defecto; `1rem` en la lista de palabras. El logotipo
 conserva su geometría propia de 32×32 y no forma parte del catálogo funcional.
@@ -218,10 +227,11 @@ anula. Su texto **explica** la acción («Cambia la apariencia entre el modo cla
 y el oscuro», «Genera una partida nueva con otras palabras»), no repite el
 nombre accesible.
 
-Controles cubiertos: nueva partida y selector de apariencia. Límite conocido: en
-pantallas táctiles no existe hover; el nombre accesible (`aria-label` en el
-selector) o la etiqueta visible («Nueva partida») garantizan que el tooltip no
-sea la única fuente. El tooltip tampoco es el nombre accesible.
+Controles cubiertos: nueva partida, apariencia, configuración, desafío diario,
+progresión, pausa, reanudación, reinicio, abandono y las tres ayudas. Límite
+conocido: en pantallas táctiles no existe hover; el nombre accesible
+(`aria-label`) o la etiqueta visible garantizan que el tooltip no sea la única
+fuente. El tooltip tampoco es el nombre accesible.
 
 ## Progreso (RF-89)
 
@@ -237,21 +247,24 @@ Dos lecturas del mismo dato, derivadas solo de
   del compositor, no `width`, y transita 220 ms.
 
 Colores: relleno `--lexi-encontrada-1` sobre pista `--lexi-borde` (4.13:1 en
-claro, 7.78:1 en oscuro). No se muestran tiempo ni puntuación en este corte
-(excluidos con tk-7).
+claro, 7.78:1 en oscuro). El tiempo vive junto al título de la categoría (visible
+salvo en Relajado); la puntuación se muestra en el resumen final y en el panel
+de progresión.
 
-## Celebración (RF-88)
+## Resumen final y celebración (RF-56, RF-88)
 
-Cuando `encontradas.length === objetivos.length` aparece un **diálogo no modal**
-(`role="dialog"`, `aria-labelledby`/`aria-describedby`, `tabindex="-1"`) sobre un
-velo `color-mix` del fondo al 84 %. No atrapa el foco: el fondo sigue siendo
+Cuando la partida termina —completada al encontrar todas las palabras o
+abandonada— aparece un **diálogo no modal** (`role="dialog"`,
+`aria-labelledby`/`aria-describedby`, `tabindex="-1"`) sobre un velo
+`color-mix` del fondo al 84 %. No atrapa el foco: el fondo sigue siendo
 alcanzable con Tab y no se bloquea la lectura del tablero.
 
-- Contenido: rótulo «Completada», título «¡Partida completada!», texto con el
-  número de palabras y dos acciones: **Nueva partida** (regenera con
-  `crearPartidaInicial`, limpia la selección y devuelve el foco al control
-  estable) y **Ver el tablero** (descarta la celebración sin reiniciar y
-  devuelve el foco al tablero).
+- Contenido derivado del estado real: rótulo y título según el cierre, palabras
+  encontradas sobre el total, tiempo acumulado, puntuación, pistas usadas,
+  palabras reveladas y, si se usó, la solución completa.
+- Acciones: **Nueva partida** (regenera con las mismas opciones, limpia la
+  selección y devuelve el foco al control estable) y **Ver el tablero** (descarta
+  el resumen sin reiniciar y devuelve el foco al tablero).
 - Foco: un watcher sobre «completada» enfoca la sección tras el render; el
   usuario de teclado oye el título y puede actuar sin buscar el control.
 - Movimiento: entrada de 220 ms con `opacity`, `translateY(8px)` y
@@ -329,9 +342,14 @@ Política explícita implementada en `src/dificultad/desafio.ts`:
 
 El dominio registra el modo y el límite; **no lee el reloj**. `haExpirado(estado,
 transcurridoMs)` recibe el tiempo transcurrido en curso desde la vista, que
-inyecta su reloj (C-11). En pausa o en un estado final no expira. La cuenta
-atrás visible y el cierre efectivo por tiempo son material de la vista en el
-corte de tiempo y puntuación (tk-9/10); aquí quedan el contrato y la regla.
+inyecta su reloj (C-11). En pausa o en un estado final no expira. La vista mide
+con un intervalo de un segundo sobre `Date.now()` y declara el tiempo al
+dominio; la pausa detiene el intervalo y la reanudación lo retoma sin saltos. En
+Contrarreloj la vista muestra la cuenta atrás; al expirar llama a `haExpirado` y
+transiciona a **completada** si todas las palabras estaban encontradas o a
+**abandonada** si faltaba alguna. En Clásico se muestra el tiempo transcurrido
+de forma discreta; en Relajado no se muestra indicador, aunque el tiempo se
+acumula y aparece en el resumen.
 
 Ciclo de vida documentado en `src/dominio/partida.ts`: `preparada → en_curso →
 pausada → en_curso`, con cierre a `completada` o `abandonada`. Completada y
@@ -367,8 +385,109 @@ encontrados.
   primer tono activo; desactivado no se construye ni se reproduce nada. La
   partida no depende del sonido.
 - **Apariencia:** el selector de la cabecera sigue disponible y se integra en el
-  panel de preferencias junto al sonido y el idioma. Ninguna preferencia se
-  persiste todavía: localStorage es tk-7.
+  panel de preferencias junto al sonido y el idioma.
+- **Persistencia:** las tres preferencias forman un único registro versionado en
+  la clave `lexigrid.preferencias`. Al abrir se restauran antes de pintar el
+  juego; cada cambio se guarda de forma automática. Con el sonido apagado el
+  reproductor no construye ni usa el contexto de audio.
+
+## Gestión de partidas y persistencia (RF-49 a RF-57)
+
+- **Puerto:** `src/persistencia/almacen.ts` define `Almacen` con `obtener`,
+  `poner`, `quitar` y `claves`. El adaptador del navegador
+  (`src/interfaz/almacen-local.ts`) envuelve el almacenamiento local; las pruebas
+  usan un almacén en memoria o una superficie equivalente. Ningún módulo puro
+  accede al almacenamiento.
+- **Esquema versionado:** cada clave guarda `{version, datos}` con
+  `VERSION_ESQUEMA = 1` (`src/persistencia/registro.ts`). Al cargar se valida la
+  versión y la forma completa del dato. Un registro corrupto, de otra versión o
+  con forma inválida se elimina solo a sí mismo, se informa en la interfaz y el
+  resto de claves y la aplicación siguen operativas (RF-57). Nunca se escribe un
+  dato inválido sobre uno válido.
+- **Claves:** `lexigrid.instantanea`, `lexigrid.preferencias`,
+  `lexigrid.historial` y `lexigrid.logros`.
+- **Ciclo:** nueva partida, pausar, reanudar, reiniciar (mismas opciones) y
+  abandonar. Pausada bloquea la selección y detiene el reloj; reanudar conserva
+  tiempo, encontradas, ayudas e intentos. Completada y abandonada son finales.
+- **Guardado automático:** cada cambio material (palabras encontradas, ayudas,
+  pausa, fin, configuración y preferencias) se guarda sin acción del usuario.
+  El tiempo se guarda con la misma cadencia del reloj.
+
+### Instantánea (C-06, RF-53, RF-54)
+
+La instantánea no duplica el tablero: guarda la configuración exacta del motor
+(`idioma`, `categoría`, `nivel`, `modo`, dimensiones, palabras elegidas, relleno,
+direcciones, lista propia, semilla), `versionGenerador`, `versionContenido` y el
+estado (`ciclo`, textos normalizados de las encontradas, ayudas, intentos y
+tiempo declarado). Al abrir se regenera el tablero con el motor de forma
+determinista y se comprueba la versión del generador y que cada palabra
+encontrada exista entre los objetivos. Una instantánea incompatible se descarta
+entera y avisa; nunca se restaura una partida parcial. Si no hay instantánea
+válida se abre una partida nueva con la configuración por defecto.
+
+## Ayudas y penalizaciones (RF-58 a RF-61)
+
+- **Pista:** señala el inicio real de la primera palabra pendiente y consume una
+  pista disponible del nivel. Sin pistas responde `sin_pistas`; sin pendientes,
+  `sin_objetivos_pendientes`; en pausa, `transicion_no_permitida`.
+- **Revelar:** marca la primera palabra pendiente como encontrada y registra la
+  ayuda. No consume pistas.
+- **Solución:** marca todas las colocaciones y cierra la partida como
+  completada. No consume pistas y registra `solucionUsada`.
+- **Penalización:** −25 puntos por pista, −50 por palabra revelada y −100 por la
+  solución completa. Las tres quedan en el estado (`ayudas`), en el resumen y en
+  el historial; las estadísticas derivan de ese historial.
+
+## Puntuación (RF-62)
+
+Fórmula pura y reproducible en `src/progresion/puntuacion.ts`:
+
+```text
+puntos = max(0, encontradas × 100 − segundos × 1 − pistas × 25
+             − reveladas × 50 − (solución ? 100 : 0))
+```
+
+El tiempo usa segundos completos. La solución no suma además el coste de cada
+palabra revelada. La misma entrada produce siempre la misma puntuación; la vista
+la deriva del estado y el historial guarda el resultado.
+
+## Progresión (RF-63 a RF-70)
+
+Módulo puro `src/progresion/`, sin Vue, DOM ni almacenamiento directo. Toda cifra
+se deriva del historial real; un perfil nuevo no inventa partidas, marcas ni
+logros.
+
+- **Historial:** una entrada por partida terminada o abandonada con fecha ISO,
+  modo, categoría, dificultad, idioma, resultado, tiempo, puntuación,
+  encontradas/total, ayudas e intentos de selección (total y aciertos).
+- **Mejor puntuación:** máximo de todas las partidas; empate a menor tiempo y,
+  después, la más reciente.
+- **Mejor tiempo:** mínimo de las completadas con tiempo > 0; empate a mayor
+  puntuación y, después, la más reciente.
+- **Tiempo medio:** media entera de las completadas con tiempo > 0; excluye las
+  abandonadas e indica `n`.
+- **Precisión:** aciertos / intentos reales × 100 (redondeada). Un intento es
+  cada cierre de selección; un acierto, el que añade una palabra nueva. Sin
+  intentos no hay dato.
+- **Ayudas:** totales de pistas, palabras reveladas y soluciones completas,
+  sumados del historial; con cero partidas no se muestra la fila.
+- **Rachas:** días UTC consecutivos con al menos una partida completada. La
+  actual termina hoy o ayer; un día completo sin completar la reinicia. La mejor
+  es la cadena más larga.
+- **Por categoría y dificultad:** solo combinaciones con partidas; sin partidas
+  se muestra «Sin datos», nunca ceros inventados.
+
+### Logros (RF-69)
+
+Catálogo pequeño en `src/progresion/logros.ts`, desbloqueado una sola vez y
+persistido:
+
+| Logro | Condición |
+|---|---|
+| Primera victoria | Completar una partida. |
+| Sin ayudas | Completar una sin pistas, revelados ni solución. |
+| Tablero experto | Completar una partida en dificultad Experto. |
+| Racha de dos días | Completar partidas en dos días UTC consecutivos. |
 
 ## Aplicación
 
@@ -384,8 +503,12 @@ encontrados.
   personalización y el desafío diario; no conoce Vue, DOM ni persistencia.
 - `src/interfaz/textos.ts` centraliza las cadenas por idioma y
   `src/interfaz/sonido.ts` los tonos sintéticos desactivables.
-- `index.html` declara `icon`, `color-scheme` y las precargas de fuente. El
-  selector de apariencia no persiste: no hay `localStorage` ni cookie.
+- `src/persistencia/` reúne el puerto de almacenamiento, el registro versionado
+  y los esquemas de instantánea y preferencias. `src/progresion/` reúne
+  puntuación, historial, estadísticas y logros.
+- `src/interfaz/almacen-local.ts` es el único punto que conoce el mecanismo
+  concreto del navegador; la vista lo instancia y pasa el puerto a los módulos.
+- `index.html` declara `icon`, `color-scheme` y las precargas de fuente.
 
 ## Verificación
 
@@ -430,10 +553,36 @@ Ejecutado el 2026-12-07:
 - La combinación inviable se comprueba de extremo a extremo: la configuración
   formalmente válida falla en el motor con `ErrorGeneracion` y la vista muestra
   detalle y acción sin entrar en bucle.
-- **Pendiente:** la cuenta atrás visible y el cierre efectivo del Contrarreloj
-  por tiempo pertenecen al corte de tiempo y puntuación (tk-9/10); aquí se
-  entrega la regla, el límite y `haExpirado` con reloj inyectado. La validación
-  visual de la pantalla de configuración en navegador real sigue pendiente.
+- La cuenta atrás visible y el cierre efectivo del Contrarreloj por tiempo se
+  incorporaron en el corte de gestión, tiempo y progresión (2026-12-08), con
+  reloj inyectado y prueba con temporizadores controlados. La validación visual
+  de la pantalla de configuración en navegador real sigue pendiente.
+
+### Corte de gestión, tiempo y progresión (2026-12-08)
+
+- `npm run typecheck`: sin errores.
+- `npm run test`: 378 pruebas en 25 ficheros, todas verdes (306 previas + 72
+  nuevas: 11 de ayudas y pausa en dominio, 10 de registro y puerto, 17 de
+  instantánea, 16 de progresión, 17 de integración de vista y 1 del adaptador).
+- `npm run lint`: Biome sin diagnósticos.
+- RF-54: una partida encontrada, con revelado, intentos y pausa se restaura con
+  el mismo tablero, encontradas, ayudas, intentos, ciclo y tiempo tras desmontar
+  y volver a montar la vista.
+- RF-57: JSON corrupto y versión de esquema distinta se descartan solo en su
+  clave, se informa y las preferencias e historial válidos siguen disponibles.
+- RF-50/51: la pausa detiene el reloj (10 s simulados no avanzan), bloquea la
+  selección y reanudar conserva progreso y suma tiempo real.
+- RF-38: la cuenta atrás visible cierra el Contrarreloj como abandonado al
+  expirar y no admite más selecciones.
+- RF-61: pista, revelado y solución coinciden en estado, resumen e historial
+  (425 puntos con el ejemplo de la prueba).
+- RF-62 a RF-70: fórmula reproducida, empates de marcas, media con `n`,
+  precisión, rachas con reinicio, grupos con ausencia de datos, logros una sola
+  vez y perfil nuevo limpio.
+- RF-77/78: apariencia, sonido e idioma se restauran; con sonido apagado no se
+  construye el contexto de audio al encontrar una palabra.
+- RF-40/41: el botón del desafío diario genera el tablero del día con la fecha
+  UTC, el idioma y `VERSION_CONTENIDO` vigentes.
 
 Límite declarado: **validación visual pendiente**. No se abrió un navegador
 (la herramienta de render exige confirmación explícita y no se dispuso de ella);
@@ -452,4 +601,7 @@ siendo necesaria para el cierre.
   alternativa con reduce y se añade al inventario de este documento.
 - La paleta de encontradas se aplica por palabra cuando el estado la exponga;
   hasta entonces, la vista usa el tono 1.
-- La persistencia de la apariencia queda fuera de este contrato (tk-7).
+- Las claves, la versión de esquema y la fórmula de puntuación son contrato:
+  cambiarlas exige actualizar este documento y sus pruebas. La instantánea no
+  guarda el tablero, sino su configuración exacta y versiones; cualquier cambio
+  en esa representación sube `VERSION_ESQUEMA`.

@@ -7,7 +7,17 @@
  */
 import { defineComponent } from "vue";
 
-export type NombreIcono = "nueva" | "claro" | "oscuro" | "encontrada" | "ajustes";
+export type NombreIcono =
+  | "nueva"
+  | "claro"
+  | "oscuro"
+  | "encontrada"
+  | "ajustes"
+  | "pausa"
+  | "reanudar"
+  | "abandonar"
+  | "progreso"
+  | "desafio";
 
 export default defineComponent({
   name: "IconoInterfaz",
@@ -55,6 +65,22 @@ export default defineComponent({
       <circle cx="16" cy="6" r="2" />
       <circle cx="8" cy="12" r="2" />
       <circle cx="12" cy="18" r="2" />
+    </template>
+    <template v-else-if="nombre === 'pausa'">
+      <path d="M8 5v14M16 5v14" />
+    </template>
+    <template v-else-if="nombre === 'reanudar'">
+      <path d="M7 4l13 8-13 8z" />
+    </template>
+    <template v-else-if="nombre === 'abandonar'">
+      <path d="M6 6l12 12M18 6l-12 12" />
+    </template>
+    <template v-else-if="nombre === 'progreso'">
+      <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+    </template>
+    <template v-else-if="nombre === 'desafio'">
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
     </template>
   </svg>
 </template>

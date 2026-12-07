@@ -1,25 +1,58 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import type { Diccionario, Idioma } from "../diccionarios/index.ts";
-import { obtenerDiccionario } from "../diccionarios/index.ts";
+import { obtenerDiccionario, VERSION_CONTENIDO } from "../diccionarios/index.ts";
+import { configuracionDesafioDiario, fechaUtc } from "../dificultad/desafio.ts";
 import type { NivelDificultad } from "../dificultad/niveles.ts";
 import { NIVELES, parametrosDeNivel } from "../dificultad/niveles.ts";
 import type { EntradaRechazada, MotivoEntrada } from "../dificultad/personalizacion.ts";
 import { configuracionPersonalizada } from "../dificultad/personalizacion.ts";
-import type { EstadoPartida, ModoJuego } from "../dominio/partida.ts";
+import type { EstadoPartida, ModoJuego, MotivoAyuda } from "../dominio/partida.ts";
 import {
+  abandonarPartida,
   cancelarSeleccion,
-  completarSeleccion,
+  completarPartida,
+  completarSeleccionConIntento,
   crearEstadoPartida,
   esCeldaEncontrada,
+  haExpirado,
   iniciarSeleccion,
   LIMITE_CONTRARRELOJ_SEGUNDOS,
+  mostrarSolucion,
+  pausarPartida,
+  reanudarPartida,
+  revelarPalabra,
+  usarPista,
 } from "../dominio/partida.ts";
 import { DIRECCIONES_OCHO, esErrorGeneracion, generar } from "../motor/index.ts";
-import type { Coordenada, Direccion } from "../motor/tipos.ts";
+import type { Colocacion, Coordenada, Direccion, Partida } from "../motor/tipos.ts";
+import type { Almacen, Instantanea } from "../persistencia/index.ts";
+import {
+  CLAVES,
+  cargarInstantanea,
+  cargarPreferencias,
+  guardarInstantanea,
+  guardarPreferencias,
+} from "../persistencia/index.ts";
+import type { Logro, RegistroPartida } from "../progresion/index.ts";
+import {
+  calcularEstadisticas,
+  calcularPuntuacion,
+  cargarHistorial,
+  cargarLogros,
+  crearRegistro,
+  guardarHistorial,
+  guardarLogros,
+  IDS_LOGROS,
+  nuevosLogros,
+  PUNTOS_POR_PISTA,
+  PUNTOS_POR_REVELADA,
+  PUNTOS_POR_SOLUCION,
+} from "../progresion/index.ts";
+import { crearAlmacenLocal } from "./almacen-local.ts";
 import { celdaDePunto, mismaCelda, trayectoriaRecta } from "./coordenadas.ts";
 import Icono from "./Icono.vue";
-import { CATEGORIA_INICIAL, crearPartidaInicial } from "./partida-inicial.ts";
+import { CATEGORIA_INICIAL, configuracionPartidaInicial, crearPartidaInicial } from "./partida-inicial.ts";
 import type { ReproductorSonido } from "./sonido.ts";
 import { crearReproductorSonido } from "./sonido.ts";
 import type { ClaveTexto, Textos } from "./textos.ts";
@@ -37,6 +70,39 @@ const CLAVES_REGLA_MODO: Record<ModoJuego, ClaveTexto> = {
   contrarreloj: "reglaContrarreloj",
   relajado: "reglaRelajado",
 };
+
+const CLAVES_MOTIVO_AYUDA: Record<MotivoAyuda, ClaveTexto> = {
+  transicion_no_permitida: "ayudaEnPausa",
+  sin_pistas: "sinPistas",
+  sin_objetivos_pendientes: "sinPendientes",
+};
+
+const CLAVES_LOGRO: Record<Logro, ClaveTexto> = {
+  primera_victoria: "logroPrimeraVictoria",
+  sin_ayudas: "logroSinAyudas",
+  tablero_experto: "logroTableroExperto",
+  racha_dos: "logroRachaDos",
+};
+
+const CLAVES_LOGRO_DESC: Record<Logro, ClaveTexto> = {
+  primera_victoria: "logroPrimeraVictoriaDesc",
+  sin_ayudas: "logroSinAyudasDesc",
+  tablero_experto: "logroTableroExpertoDesc",
+  racha_dos: "logroRachaDosDesc",
+};
+
+const INTERVALO_RELOJ_MS = 1000;
+
+/** La categoría activa puede cambiar al restaurar; el tipo literario no debe fijarla. */
+const CATEGORIA_INICIAL_ID: string = CATEGORIA_INICIAL.id;
+
+/** `mm:ss` a partir de milisegundos; el tiempo se muestra en segundos completos. */
+function formatearTiempo(milisegundos: number): string {
+  const total = Math.max(0, Math.floor(milisegundos / 1000));
+  const minutos = String(Math.floor(total / 60)).padStart(2, "0");
+  const segundos = String(total % 60).padStart(2, "0");
+  return `${minutos}:${segundos}`;
+}
 
 interface BorradorPartida {
   modo: ModoJuego;
@@ -65,6 +131,23 @@ interface ErrorConfiguracion {
   accion: string;
 }
 
+interface DatosPartida {
+  modo: ModoJuego;
+  nivel: NivelDificultad;
+  idioma: Idioma;
+  filas: number;
+  columnas: number;
+  palabras: number;
+  direcciones: readonly Direccion[];
+  listaPropia: readonly string[];
+  semilla: number;
+}
+
+interface ConfiguracionMotorGuardada {
+  readonly palabras: readonly string[];
+  readonly relleno: readonly string[];
+}
+
 const PASOS_TECLA: Record<string, Coordenada> = {
   ArrowUp: { fila: -1, columna: 0 },
   ArrowDown: { fila: 1, columna: 0 },
@@ -77,7 +160,7 @@ function sistemaPrefiereOscuro(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-/** Tema forzado ya presente en <html>, si lo hay. El selector no persiste (tk-7). */
+/** Tema forzado ya presente en <html>, si lo hay; las preferencias lo restauran. */
 function temaForzado(): "light" | "dark" | null {
   const declarado = document.documentElement.dataset.theme;
   return declarado === "light" || declarado === "dark" ? declarado : null;
@@ -90,7 +173,7 @@ export default defineComponent({
     return {
       estado: crearPartidaInicial() as EstadoPartida,
       /** Identificador de categoría y nombre resuelto por idioma en `categoria`. */
-      categoriaId: CATEGORIA_INICIAL.id,
+      categoriaId: CATEGORIA_INICIAL_ID,
       idioma: "es" as Idioma,
       modo: "clasico" as ModoJuego,
       nivel: "normal" as NivelDificultad,
@@ -105,6 +188,9 @@ export default defineComponent({
       cursor: { fila: 0, columna: 0 } as Coordenada,
       /** Semilla de la siguiente partida; crece una vez por partida nueva. */
       semilla: 1,
+      /** Configuración exacta del motor que produjo la partida en curso. */
+      palabrasMotor: [] as readonly string[],
+      rellenoMotor: [] as readonly string[],
       /** Opciones con las que se generó la partida en curso. */
       opciones: {
         filas: 10,
@@ -129,10 +215,37 @@ export default defineComponent({
       errorConfiguracion: null as ErrorConfiguracion | null,
       rechazosPropios: [] as readonly EntradaRechazada[],
       reproductor: null as ReproductorSonido | null,
+      almacen: null as Almacen | null,
+      /** Tiempo declarado por la vista; el dominio no lee el reloj (C-11). */
+      transcurridoMs: 0,
+      temporizador: null as number | null,
+      ultimaMarca: null as number | null,
+      /** Evita registrar dos veces la misma partida en el historial. */
+      partidaRegistrada: false,
+      pistaCelda: null as Coordenada | null,
+      avisoAyuda: "",
+      avisoDatos: false,
+      historial: [] as readonly RegistroPartida[],
+      logrosDesbloqueados: [] as readonly Logro[],
+      progresionAbierta: false,
     };
   },
   created() {
     this.reproductor = crearReproductorSonido({ activo: () => this.sonidoActivo });
+    this.almacen = crearAlmacenLocal();
+    this.cargarPreferenciasGuardadas();
+    this.cargarProgresionGuardada();
+    if (!this.restaurarInstantanea()) {
+      const configuracion = configuracionPartidaInicial();
+      this.palabrasMotor = configuracion.palabras;
+      this.rellenoMotor = configuracion.relleno;
+      this.iniciarTemporizador();
+    }
+    this.guardarInstantaneaActual();
+  },
+  beforeUnmount() {
+    this.detenerTemporizador();
+    this.guardarInstantaneaActual();
   },
   computed: {
     t(): Textos {
@@ -163,9 +276,6 @@ export default defineComponent({
     },
     completada(): boolean {
       return this.totalObjetivos > 0 && this.numEncontradas === this.totalObjetivos;
-    },
-    celebracionVisible(): boolean {
-      return this.completada && !this.descartada;
     },
     objetivosConEstado(): ReadonlyArray<{ texto: string; encontrada: boolean }> {
       return this.estado.objetivos.map((objetivo) => ({
@@ -217,17 +327,159 @@ export default defineComponent({
         etiqueta: this.t[CLAVES_MODO[modo]],
       }));
     },
+    seleccionable(): boolean {
+      return this.estado.ciclo === "en_curso";
+    },
+    partidaFinal(): boolean {
+      return this.estado.ciclo === "completada" || this.estado.ciclo === "abandonada";
+    },
+    tiempoVisible(): boolean {
+      return this.estado.modo !== "relajado";
+    },
+    /** Contrarreloj muestra lo que queda; los demás modos, lo transcurrido. */
+    tiempoMostradoMs(): number {
+      const limite = this.estado.limiteTiempoSegundos;
+      if (this.estado.modo === "contrarreloj" && limite !== null) {
+        return Math.max(0, limite * 1000 - this.transcurridoMs);
+      }
+      return this.transcurridoMs;
+    },
+    tiempoMostrado(): string {
+      return formatearTiempo(this.tiempoMostradoMs);
+    },
+    tiempoTextoVisible(): string {
+      return this.estado.modo === "contrarreloj"
+        ? interpolar(this.t.tiempoRestante, { tiempo: this.tiempoMostrado })
+        : this.tiempoMostrado;
+    },
+    contrarrelojUrgente(): boolean {
+      return this.estado.modo === "contrarreloj" && this.tiempoMostradoMs <= 30_000;
+    },
+    pistasRestantes(): number {
+      return Math.max(0, this.estado.ayudas.pistasDisponibles - this.estado.ayudas.pistasUsadas);
+    },
+    pistasTexto(): string {
+      return interpolar(this.pistasRestantes === 1 ? this.t.pistaRestante : this.t.pistasRestantes, {
+        n: this.pistasRestantes,
+      });
+    },
+    hayPendientes(): boolean {
+      return this.numEncontradas < this.totalObjetivos;
+    },
+    resumenVisible(): boolean {
+      return (
+        !this.descartada &&
+        (this.completada || this.estado.ciclo === "completada" || this.estado.ciclo === "abandonada")
+      );
+    },
+    resumenRotulo(): string {
+      return this.estado.ciclo === "abandonada" ? this.t.resumenRotuloAbandonada : this.t.celebracionRotulo;
+    },
+    resumenTitulo(): string {
+      return this.estado.ciclo === "abandonada" ? this.t.resumenTituloAbandonada : this.t.celebracionTitulo;
+    },
+    resumenTexto(): string {
+      return this.estado.ciclo === "abandonada"
+        ? interpolar(this.t.resumenTextoAbandonada, {
+            n: this.numEncontradas,
+            total: this.totalObjetivos,
+          })
+        : this.celebracionTexto;
+    },
+    resumenEncontradasTexto(): string {
+      return interpolar(this.t.resumenEncontradas, {
+        n: this.numEncontradas,
+        total: this.totalObjetivos,
+      });
+    },
+    resumenTiempoTexto(): string {
+      return interpolar(this.t.resumenTiempo, { tiempo: formatearTiempo(this.transcurridoMs) });
+    },
+    resumenPuntuacionTexto(): string {
+      return interpolar(this.t.resumenPuntuacion, { puntos: this.puntuacionActual });
+    },
+    resumenPistasTexto(): string {
+      return interpolar(this.t.resumenPistas, { n: this.estado.ayudas.pistasUsadas });
+    },
+    resumenReveladasTexto(): string {
+      return interpolar(this.t.resumenReveladas, { n: this.estado.ayudas.reveladas });
+    },
+    penalizacionAyudas(): number {
+      return (
+        this.estado.ayudas.pistasUsadas * PUNTOS_POR_PISTA +
+        this.estado.ayudas.reveladas * PUNTOS_POR_REVELADA +
+        (this.estado.ayudas.solucionUsada ? PUNTOS_POR_SOLUCION : 0)
+      );
+    },
+    resumenPenalizacionTexto(): string {
+      return interpolar(this.t.resumenPenalizacion, { puntos: this.penalizacionAyudas });
+    },
+    puntuacionActual(): number {
+      return calcularPuntuacion({
+        encontradas: this.numEncontradas,
+        transcurridoMs: this.transcurridoMs,
+        ayudas: this.estado.ayudas,
+      });
+    },
+    estadisticas() {
+      return calcularEstadisticas(this.historial, fechaUtc(new Date()));
+    },
+    historialReciente(): readonly RegistroPartida[] {
+      return [...this.historial].reverse().slice(0, 10);
+    },
+    logrosConEstado(): ReadonlyArray<{
+      id: Logro;
+      nombre: string;
+      descripcion: string;
+      desbloqueado: boolean;
+    }> {
+      return IDS_LOGROS.map((id) => ({
+        id,
+        nombre: this.t[CLAVES_LOGRO[id]],
+        descripcion: this.t[CLAVES_LOGRO_DESC[id]],
+        desbloqueado: this.logrosDesbloqueados.includes(id),
+      }));
+    },
+    textoLogros(): string {
+      return interpolar(this.t.logrosDesbloqueados, {
+        n: this.logrosDesbloqueados.length,
+        total: IDS_LOGROS.length,
+      });
+    },
+    firmaPreferencias(): string {
+      return `${this.tema ?? ""}|${this.sonidoActivo}|${this.idioma}`;
+    },
+    firmaInstantanea(): string {
+      return JSON.stringify(this.datosInstantanea());
+    },
   },
   watch: {
     async completada(ahora: boolean) {
       if (!ahora) return;
+      if (this.estado.ciclo === "en_curso") {
+        const resultado = completarPartida(this.estado);
+        if (resultado.ok) this.estado = resultado.estado;
+      }
+      this.detenerTemporizador();
       this.reproductor?.reproducir("fin");
-      // RF-88: la celebración recibe el foco para anunciarse y poder actuar con teclado.
+      // RF-88: el resumen recibe el foco para anunciarse y poder actuar con teclado.
       await this.$nextTick();
       (this.$refs.celebracion as HTMLElement | undefined)?.focus();
     },
     numEncontradas(ahora: number, antes: number) {
       if (ahora > antes) this.reproductor?.reproducir("acierto");
+      if (this.pistaCelda && esCeldaEncontrada(this.estado, this.pistaCelda)) this.pistaCelda = null;
+    },
+    "estado.ciclo"(ahora: string) {
+      if (ahora !== "completada" && ahora !== "abandonada") return;
+      this.registrarCierre(ahora);
+      this.detenerTemporizador();
+    },
+    firmaPreferencias() {
+      this.guardarPreferenciasActuales();
+    },
+    firmaInstantanea() {
+      this.guardarInstantaneaActual();
     },
   },
   methods: {
@@ -255,6 +507,7 @@ export default defineComponent({
       };
       this.errorConfiguracion = null;
       this.rechazosPropios = [];
+      this.progresionAbierta = false;
       this.configuracionAbierta = true;
       await this.$nextTick();
       (this.$refs.configuracion as HTMLElement | undefined)?.focus();
@@ -294,17 +547,7 @@ export default defineComponent({
         accion: error.accionSugerida,
       };
     },
-    empezarCon(datos: {
-      modo: ModoJuego;
-      nivel: NivelDificultad;
-      idioma: Idioma;
-      filas: number;
-      columnas: number;
-      palabras: number;
-      direcciones: readonly Direccion[];
-      listaPropia: readonly string[];
-      semilla: number;
-    }): boolean {
+    empezarCon(datos: DatosPartida): boolean {
       const diccionario = obtenerDiccionario(this.categoriaId, datos.idioma);
       const compuesta = configuracionPersonalizada(
         {
@@ -323,10 +566,20 @@ export default defineComponent({
         this.rechazosPropios = compuesta.rechazadas;
         return false;
       }
-      const partida = generar(compuesta.configuracion);
+      const configuracion = compuesta.configuracion;
+      this.fijarPartida(generar(configuracion), datos, {
+        palabras: configuracion.palabras,
+        relleno: configuracion.relleno,
+      });
+      return true;
+    },
+    /** Instala una partida ya generada y reinicia selección, reloj y registro. */
+    fijarPartida(partida: Partida, datos: DatosPartida, motor: ConfiguracionMotorGuardada) {
+      this.palabrasMotor = [...motor.palabras];
+      this.rellenoMotor = [...motor.relleno];
       this.estado = crearEstadoPartida(partida, {
         modo: datos.modo,
-        limiteTiempoSegundos: datos.modo === "contrarreloj" ? LIMITE_CONTRARRELOJ_SEGUNDOS : null,
+        pistasDisponibles: parametrosDeNivel(datos.nivel).pistasDisponibles,
       });
       this.modo = datos.modo;
       this.nivel = datos.nivel;
@@ -344,7 +597,338 @@ export default defineComponent({
       this.origen = null;
       this.cursor = { fila: 0, columna: 0 };
       this.descartada = false;
+      this.pistaCelda = null;
+      this.avisoAyuda = "";
+      this.partidaRegistrada = false;
+      this.transcurridoMs = 0;
+      this.iniciarTemporizador();
+    },
+    etiquetaMotivoAyuda(motivo: MotivoAyuda): string {
+      return this.t[CLAVES_MOTIVO_AYUDA[motivo]];
+    },
+    cargarPreferenciasGuardadas() {
+      if (!this.almacen) return;
+      const leidas = cargarPreferencias(this.almacen);
+      if (!leidas.ok) {
+        if (leidas.motivo !== "ausente") this.avisoDatos = true;
+        return;
+      }
+      this.aplicarPreferencias(leidas.valor);
+    },
+    aplicarPreferencias(preferencias: {
+      apariencia: "light" | "dark" | "";
+      sonido: boolean;
+      idioma: Idioma;
+    }) {
+      this.idioma = preferencias.idioma;
+      this.sonidoActivo = preferencias.sonido;
+      if (preferencias.apariencia === "") {
+        delete document.documentElement.dataset.theme;
+        this.tema = null;
+      } else {
+        document.documentElement.dataset.theme = preferencias.apariencia;
+        this.tema = preferencias.apariencia;
+      }
+    },
+    guardarPreferenciasActuales() {
+      if (!this.almacen) return;
+      guardarPreferencias(this.almacen, {
+        apariencia: this.tema ?? "",
+        sonido: this.sonidoActivo,
+        idioma: this.idioma,
+      });
+    },
+    cargarProgresionGuardada() {
+      if (!this.almacen) return;
+      const historial = cargarHistorial(this.almacen);
+      if (historial.ok) this.historial = historial.valor;
+      else if (historial.motivo !== "ausente") this.avisoDatos = true;
+
+      const logros = cargarLogros(this.almacen);
+      if (logros.ok) this.logrosDesbloqueados = logros.valor;
+      else if (logros.motivo !== "ausente") this.avisoDatos = true;
+    },
+    datosInstantanea(): Instantanea {
+      return {
+        configuracion: {
+          idioma: this.idioma,
+          categoriaId: this.categoriaId,
+          nivel: this.nivel,
+          modo: this.estado.modo,
+          filas: this.opciones.filas,
+          columnas: this.opciones.columnas,
+          palabras: [...this.palabrasMotor],
+          relleno: [...this.rellenoMotor],
+          direcciones: [...this.opciones.direcciones],
+          listaPropia: this.entradasPropias(this.opciones.listaPropia),
+          semilla: this.semilla,
+        },
+        versionGenerador: this.estado.partida.versionGenerador,
+        versionContenido: VERSION_CONTENIDO,
+        estado: {
+          ciclo: this.estado.ciclo,
+          encontradas: this.estado.encontradas.map((colocacion) => colocacion.textoNormalizado),
+          ayudas: this.estado.ayudas,
+          intentos: this.estado.intentos,
+          transcurridoMs: this.transcurridoMs,
+        },
+      };
+    },
+    guardarInstantaneaActual() {
+      if (!this.almacen) return;
+      guardarInstantanea(this.almacen, this.datosInstantanea());
+    },
+    /** Estado validado a partir de la instantánea, o null si no es restaurable. */
+    partidaDesdeInstantanea(instantanea: Instantanea): EstadoPartida | null {
+      const configuracion = instantanea.configuracion;
+      try {
+        // La categoría debe existir aunque el tablero se regenere desde sus palabras.
+        obtenerDiccionario(configuracion.categoriaId, configuracion.idioma);
+        const partida = generar({
+          filas: configuracion.filas,
+          columnas: configuracion.columnas,
+          palabras: configuracion.palabras,
+          relleno: configuracion.relleno,
+          direcciones: configuracion.direcciones,
+          semilla: configuracion.semilla,
+        });
+        if (partida.versionGenerador !== instantanea.versionGenerador) return null;
+
+        const encontradas: Colocacion[] = [];
+        for (const normalizado of instantanea.estado.encontradas) {
+          const objetivo = partida.objetivos.find((candidato) => candidato.textoNormalizado === normalizado);
+          if (!objetivo || encontradas.includes(objetivo)) return null;
+          encontradas.push(objetivo);
+        }
+        if (instantanea.estado.ciclo === "completada" && encontradas.length !== partida.objetivos.length) {
+          return null;
+        }
+        if (instantanea.estado.ayudas.reveladas > encontradas.length) return null;
+
+        return {
+          ...crearEstadoPartida(partida, {
+            modo: configuracion.modo,
+            ciclo: instantanea.estado.ciclo,
+            ayudas: instantanea.estado.ayudas,
+            intentos: instantanea.estado.intentos,
+          }),
+          encontradas,
+        };
+      } catch {
+        return null;
+      }
+    },
+    restaurarInstantanea(): boolean {
+      if (!this.almacen) return false;
+      const leida = cargarInstantanea(this.almacen);
+      if (!leida.ok) {
+        if (leida.motivo !== "ausente") this.avisoDatos = true;
+        return false;
+      }
+      const estado = this.partidaDesdeInstantanea(leida.valor);
+      if (!estado) {
+        this.almacen.quitar(CLAVES.instantanea);
+        this.avisoDatos = true;
+        return false;
+      }
+
+      const configuracion = leida.valor.configuracion;
+      this.categoriaId = configuracion.categoriaId;
+      this.fijarPartida(
+        estado.partida,
+        {
+          modo: configuracion.modo,
+          nivel: configuracion.nivel,
+          idioma: configuracion.idioma,
+          filas: configuracion.filas,
+          columnas: configuracion.columnas,
+          palabras: configuracion.palabras.length,
+          direcciones: configuracion.direcciones,
+          listaPropia: configuracion.listaPropia,
+          semilla: configuracion.semilla,
+        },
+        { palabras: configuracion.palabras, relleno: configuracion.relleno },
+      );
+      this.estado = estado;
+      this.transcurridoMs = leida.valor.estado.transcurridoMs;
+      this.partidaRegistrada = estado.ciclo === "completada" || estado.ciclo === "abandonada";
+      this.detenerTemporizador();
+      if (estado.ciclo === "en_curso") this.iniciarTemporizador();
       return true;
+    },
+    iniciarTemporizador() {
+      this.detenerTemporizador();
+      if (this.estado.ciclo !== "en_curso") return;
+      this.ultimaMarca = Date.now();
+      this.temporizador = window.setInterval(() => this.avanzarReloj(), INTERVALO_RELOJ_MS);
+    },
+    detenerTemporizador() {
+      if (this.temporizador !== null) {
+        window.clearInterval(this.temporizador);
+        this.temporizador = null;
+      }
+      this.ultimaMarca = null;
+    },
+    /** Suma a la partida el tiempo real transcurrido desde la última marca. */
+    sincronizarReloj() {
+      if (this.ultimaMarca === null) return;
+      const ahora = Date.now();
+      this.transcurridoMs += Math.max(0, ahora - this.ultimaMarca);
+      this.ultimaMarca = ahora;
+    },
+    avanzarReloj() {
+      if (this.estado.ciclo !== "en_curso") {
+        this.detenerTemporizador();
+        return;
+      }
+      this.sincronizarReloj();
+      this.comprobarFinTiempo();
+    },
+    comprobarFinTiempo() {
+      if (!haExpirado(this.estado, this.transcurridoMs)) return;
+      const resultado = this.completada ? completarPartida(this.estado) : abandonarPartida(this.estado);
+      if (resultado.ok) this.estado = resultado.estado;
+      this.detenerTemporizador();
+    },
+    pausar() {
+      this.sincronizarReloj();
+      const resultado = pausarPartida(this.estado);
+      if (!resultado.ok) return;
+      this.estado = resultado.estado;
+      this.ancla = null;
+      this.origen = null;
+      this.punteroId = null;
+      this.detenerTemporizador();
+    },
+    reanudar() {
+      const resultado = reanudarPartida(this.estado);
+      if (!resultado.ok) return;
+      this.estado = resultado.estado;
+      this.iniciarTemporizador();
+    },
+    abandonar() {
+      this.sincronizarReloj();
+      const resultado = abandonarPartida(this.estado);
+      if (!resultado.ok) return;
+      this.estado = resultado.estado;
+      this.detenerTemporizador();
+    },
+    pedirPista() {
+      const resultado = usarPista(this.estado);
+      if (!resultado.ok) {
+        this.avisoAyuda = this.etiquetaMotivoAyuda(resultado.motivo);
+        return;
+      }
+      this.estado = resultado.estado;
+      this.pistaCelda = resultado.colocacion?.inicio ?? null;
+      this.avisoAyuda = "";
+    },
+    revelar() {
+      const resultado = revelarPalabra(this.estado);
+      if (!resultado.ok) {
+        this.avisoAyuda = this.etiquetaMotivoAyuda(resultado.motivo);
+        return;
+      }
+      this.estado = resultado.estado;
+      this.avisoAyuda = "";
+    },
+    aplicarSolucion() {
+      const resultado = mostrarSolucion(this.estado);
+      if (!resultado.ok) {
+        this.avisoAyuda = this.etiquetaMotivoAyuda(resultado.motivo);
+        return;
+      }
+      this.estado = resultado.estado;
+      this.avisoAyuda = "";
+    },
+    registrarCierre(resultado: "completada" | "abandonada") {
+      if (this.partidaRegistrada) return;
+      this.partidaRegistrada = true;
+      this.historial = [
+        ...this.historial,
+        crearRegistro({
+          estado: this.estado,
+          categoria: this.categoriaId,
+          nivel: this.nivel,
+          idioma: this.idioma,
+          resultado,
+          transcurridoMs: this.transcurridoMs,
+          fecha: new Date().toISOString(),
+        }),
+      ];
+      if (this.almacen) guardarHistorial(this.almacen, this.historial);
+      this.desbloquearLogros();
+    },
+    desbloquearLogros() {
+      const nuevos = nuevosLogros(this.historial, fechaUtc(new Date()), this.logrosDesbloqueados);
+      if (nuevos.length === 0) return;
+      this.logrosDesbloqueados = [...this.logrosDesbloqueados, ...nuevos];
+      if (this.almacen) guardarLogros(this.almacen, this.logrosDesbloqueados);
+    },
+    async abrirProgresion() {
+      this.configuracionAbierta = false;
+      this.progresionAbierta = true;
+      await this.$nextTick();
+      (this.$refs.progresion as HTMLElement | undefined)?.focus();
+    },
+    cerrarProgresion() {
+      this.progresionAbierta = false;
+    },
+    empezarDesafio() {
+      try {
+        const diccionario = obtenerDiccionario(this.categoriaId, this.idioma);
+        const desafio = configuracionDesafioDiario(diccionario, new Date());
+        this.fijarPartida(
+          generar(desafio.configuracion),
+          {
+            modo: "clasico",
+            nivel: "normal",
+            idioma: diccionario.idioma,
+            filas: desafio.configuracion.filas,
+            columnas: desafio.configuracion.columnas,
+            palabras: desafio.configuracion.palabras.length,
+            direcciones: desafio.configuracion.direcciones,
+            listaPropia: [],
+            semilla: desafio.semilla,
+          },
+          { palabras: desafio.configuracion.palabras, relleno: desafio.configuracion.relleno },
+        );
+        this.configuracionAbierta = false;
+      } catch (error) {
+        this.resolverErrorConfiguracion(error);
+      }
+    },
+    etiquetaNivel(nivel: NivelDificultad): string {
+      return this.t[CLAVES_NIVEL[nivel]];
+    },
+    etiquetaModoDe(modo: ModoJuego): string {
+      return this.t[CLAVES_MODO[modo]];
+    },
+    etiquetaResultado(resultado: "completada" | "abandonada"): string {
+      return resultado === "completada" ? this.t.resultadoCompletada : this.t.resultadoAbandonada;
+    },
+    etiquetaGrupoNivel(clave: string): string {
+      const nivel = NIVELES.find((candidato) => candidato.id === clave);
+      return nivel ? this.etiquetaNivel(nivel.id) : clave;
+    },
+    fechaCorta(iso: string): string {
+      return iso.slice(0, 10);
+    },
+    tiempoTexto(milisegundos: number): string {
+      return formatearTiempo(milisegundos);
+    },
+    textoTiempoMedio(): string {
+      const media = this.estadisticas.tiempoMedio;
+      if (!media) return this.t.sinDatos;
+      return `${formatearTiempo(media.mediaMs)} · ${interpolar(this.t.tiempoMedio, { n: media.n })}`;
+    },
+    textoPrecision(): string {
+      const valor = this.estadisticas.precision;
+      if (!valor) return this.t.sinDatos;
+      return `${valor.porcentaje} % · ${interpolar(this.t.precisionSeleccion, {
+        aciertos: valor.aciertos,
+        intentos: valor.intentos,
+      })}`;
     },
     entradasPropias(texto: string): readonly string[] {
       return texto
@@ -379,6 +963,9 @@ export default defineComponent({
     },
     encontrada(fila: number, columna: number): boolean {
       return esCeldaEncontrada(this.estado, { fila, columna });
+    },
+    esPista(fila: number, columna: number): boolean {
+      return this.pistaCelda?.fila === fila && this.pistaCelda.columna === columna;
     },
     provisional(fila: number, columna: number): boolean {
       return this.estado.provisional.some((celda) => celda.fila === fila && celda.columna === columna);
@@ -417,7 +1004,7 @@ export default defineComponent({
       return celdaDePunto(caja, this.tablero.filas, this.tablero.columnas, evento.clientX, evento.clientY);
     },
     punteroBaja(evento: PointerEvent) {
-      if (evento.button !== 0) return;
+      if (evento.button !== 0 || !this.seleccionable) return;
       const celda = this.celdaDeEvento(evento);
       if (!celda) return;
 
@@ -455,7 +1042,7 @@ export default defineComponent({
       }
       if (this.estado.provisional.length > 1 || !mismaCelda(celda, origen)) {
         this.ancla = null;
-        this.estado = completarSeleccion(this.estado, this.estado.provisional);
+        this.estado = completarSeleccionConIntento(this.estado, this.estado.provisional);
         return;
       }
       this.confirmar(celda);
@@ -476,6 +1063,7 @@ export default defineComponent({
     },
     /** Toque o Enter sobre una celda: abre el inicio o cierra la palabra desde el ancla. */
     confirmar(celda: Coordenada) {
+      if (!this.seleccionable) return;
       const ancla = this.ancla;
       if (!ancla) {
         this.ancla = celda;
@@ -491,7 +1079,7 @@ export default defineComponent({
       const trayectoria = trayectoriaRecta(ancla, celda);
       this.ancla = trayectoria ? null : celda;
       this.estado = trayectoria
-        ? completarSeleccion(this.estado, trayectoria)
+        ? completarSeleccionConIntento(this.estado, trayectoria)
         : iniciarSeleccion(this.estado, [celda]);
     },
     teclaPresionada(evento: KeyboardEvent) {
@@ -568,8 +1156,43 @@ export default defineComponent({
             {{ t.tooltipConfigurar }}
           </span>
         </div>
+        <div class="control">
+          <button
+            class="boton boton-icono"
+            type="button"
+            :aria-label="t.desafioDiario"
+            aria-describedby="tooltip-desafio"
+            @click="empezarDesafio"
+          >
+            <Icono nombre="desafio" />
+          </button>
+          <span id="tooltip-desafio" class="tooltip" role="tooltip">
+            {{ t.tooltipDesafio }}
+          </span>
+        </div>
+        <div class="control">
+          <button
+            class="boton boton-icono"
+            type="button"
+            :aria-label="t.progresion"
+            aria-describedby="tooltip-progresion"
+            @click="abrirProgresion"
+          >
+            <Icono nombre="progreso" />
+          </button>
+          <span id="tooltip-progresion" class="tooltip" role="tooltip">
+            {{ t.tooltipProgresion }}
+          </span>
+        </div>
       </div>
     </header>
+
+    <p v-if="avisoDatos" class="aviso-datos" role="status">
+      {{ t.avisoDatos }}
+      <button class="boton boton-en-linea" type="button" @click="avisoDatos = false">
+        {{ t.cerrarAviso }}
+      </button>
+    </p>
 
     <div class="juego">
       <section class="zona-tablero" aria-labelledby="categoria-titulo">
@@ -577,6 +1200,15 @@ export default defineComponent({
           <h2 id="categoria-titulo">{{ categoria.nombre }}</h2>
           <p>{{ intro }}</p>
           <p class="modo-activo">{{ etiquetaModo }} · {{ reglaModo }}</p>
+          <p
+            v-if="tiempoVisible"
+            class="temporizador"
+            :class="{ urgente: contrarrelojUrgente }"
+            :aria-label="t.tiempoPartida"
+          >
+            <span class="temporizador-cifra">{{ tiempoTextoVisible }}</span>
+          </p>
+          <p v-if="!seleccionable" class="estado-pausa" role="status">{{ t.partidaPausada }}</p>
         </div>
         <svg
           ref="tablero"
@@ -603,6 +1235,7 @@ export default defineComponent({
               :class="{
                 encontrada: encontrada(indiceFila, indiceColumna),
                 provisional: provisional(indiceFila, indiceColumna),
+                pista: esPista(indiceFila, indiceColumna),
                 cursor: cursor.fila === indiceFila && cursor.columna === indiceColumna,
               }"
               :x="indiceColumna + 0.5"
@@ -631,6 +1264,122 @@ export default defineComponent({
             </span>
           </div>
         </div>
+
+        <div class="controles-gestion">
+          <div v-if="seleccionable" class="control">
+            <button
+              class="boton"
+              type="button"
+              :aria-label="t.pausar"
+              aria-describedby="tooltip-pausar"
+              @click="pausar"
+            >
+              <Icono nombre="pausa" />
+              <span>{{ t.pausar }}</span>
+            </button>
+            <span id="tooltip-pausar" class="tooltip" role="tooltip">
+              {{ t.tooltipPausar }}
+            </span>
+          </div>
+          <div v-else-if="estado.ciclo === 'pausada'" class="control">
+            <button
+              class="boton"
+              type="button"
+              :aria-label="t.reanudar"
+              aria-describedby="tooltip-reanudar"
+              @click="reanudar"
+            >
+              <Icono nombre="reanudar" />
+              <span>{{ t.reanudar }}</span>
+            </button>
+            <span id="tooltip-reanudar" class="tooltip" role="tooltip">
+              {{ t.tooltipReanudar }}
+            </span>
+          </div>
+          <div class="control">
+            <button
+              class="boton"
+              type="button"
+              :aria-label="t.reiniciar"
+              aria-describedby="tooltip-reiniciar"
+              @click="nuevaPartida"
+            >
+              <Icono nombre="nueva" />
+              <span>{{ t.reiniciar }}</span>
+            </button>
+            <span id="tooltip-reiniciar" class="tooltip" role="tooltip">
+              {{ t.tooltipReiniciar }}
+            </span>
+          </div>
+          <div class="control">
+            <button
+              class="boton"
+              type="button"
+              :aria-label="t.abandonar"
+              aria-describedby="tooltip-abandonar"
+              :disabled="partidaFinal"
+              @click="abandonar"
+            >
+              <Icono nombre="abandonar" />
+              <span>{{ t.abandonar }}</span>
+            </button>
+            <span id="tooltip-abandonar" class="tooltip" role="tooltip">
+              {{ t.tooltipAbandonar }}
+            </span>
+          </div>
+        </div>
+
+        <fieldset class="controles-ayuda">
+          <legend class="visualmente-oculto">{{ t.ayudas }}</legend>
+          <div class="control">
+            <button
+              class="boton"
+              type="button"
+              :aria-label="t.pista"
+              aria-describedby="tooltip-pista"
+              :disabled="!seleccionable || pistasRestantes === 0"
+              @click="pedirPista"
+            >
+              <span>{{ t.pista }}</span>
+              <span class="contador">{{ pistasTexto }}</span>
+            </button>
+            <span id="tooltip-pista" class="tooltip" role="tooltip">
+              {{ t.tooltipPista }}
+            </span>
+          </div>
+          <div class="control">
+            <button
+              class="boton"
+              type="button"
+              :aria-label="t.revelar"
+              aria-describedby="tooltip-revelar"
+              :disabled="!seleccionable || !hayPendientes"
+              @click="revelar"
+            >
+              <span>{{ t.revelar }}</span>
+            </button>
+            <span id="tooltip-revelar" class="tooltip" role="tooltip">
+              {{ t.tooltipRevelar }}
+            </span>
+          </div>
+          <div class="control">
+            <button
+              class="boton"
+              type="button"
+              :aria-label="t.solucion"
+              aria-describedby="tooltip-solucion"
+              :disabled="!seleccionable || !hayPendientes"
+              @click="aplicarSolucion"
+            >
+              <span>{{ t.solucion }}</span>
+            </button>
+            <span id="tooltip-solucion" class="tooltip" role="tooltip">
+              {{ t.tooltipSolucion }}
+            </span>
+          </div>
+          <p class="ayuda-ayudas">{{ t.ayudasAyuda }}</p>
+        </fieldset>
+        <p v-if="avisoAyuda" class="aviso-ayuda" role="alert">{{ avisoAyuda }}</p>
       </section>
 
       <aside class="panel" aria-labelledby="palabras-titulo">
@@ -789,7 +1538,7 @@ export default defineComponent({
   </section>
 
   <section
-    v-if="celebracionVisible"
+    v-if="resumenVisible"
     ref="celebracion"
     class="celebracion"
     role="dialog"
@@ -798,15 +1547,141 @@ export default defineComponent({
     tabindex="-1"
   >
     <div class="celebracion-panel">
-      <p class="celebracion-eyebrow">{{ t.celebracionRotulo }}</p>
-      <h2 id="celebracion-titulo">{{ t.celebracionTitulo }}</h2>
-      <p id="celebracion-texto">{{ celebracionTexto }}</p>
+      <p class="celebracion-eyebrow">{{ resumenRotulo }}</p>
+      <h2 id="celebracion-titulo">{{ resumenTitulo }}</h2>
+      <p id="celebracion-texto">{{ resumenTexto }}</p>
+      <ul class="resumen">
+        <li>{{ resumenEncontradasTexto }}</li>
+        <li>{{ resumenTiempoTexto }}</li>
+        <li>{{ resumenPuntuacionTexto }}</li>
+        <li>{{ resumenPistasTexto }}</li>
+        <li>{{ resumenReveladasTexto }}</li>
+        <li>{{ resumenPenalizacionTexto }}</li>
+        <li v-if="estado.ayudas.solucionUsada">{{ t.resumenSolucion }}</li>
+      </ul>
       <div class="celebracion-acciones">
         <button class="boton boton-primario" type="button" @click="nuevaPartida">
           {{ t.nuevaPartida }}
         </button>
         <button class="boton" type="button" @click="verTablero">{{ t.verTablero }}</button>
       </div>
+    </div>
+  </section>
+
+  <section
+    v-if="progresionAbierta"
+    ref="progresion"
+    class="configuracion"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="progresion-titulo"
+    tabindex="-1"
+  >
+    <div class="configuracion-panel">
+      <div class="configuracion-cabecera">
+        <h2 id="progresion-titulo">{{ t.progresion }}</h2>
+        <button class="boton" type="button" @click="cerrarProgresion">{{ t.cerrar }}</button>
+      </div>
+
+      <section class="progresion-seccion" aria-labelledby="historial-titulo">
+        <h3 id="historial-titulo">{{ t.historial }}</h3>
+        <p v-if="historial.length === 0">{{ t.sinPartidas }}</p>
+        <ol v-else class="historial">
+          <li v-for="(registro, indice) in historialReciente" :key="`${registro.fecha}-${indice}`">
+            <strong>{{ fechaCorta(registro.fecha) }}</strong>
+            · {{ etiquetaModoDe(registro.modo) }}
+            · {{ etiquetaNivel(registro.nivel) }}
+            · {{ registro.categoria }}
+            · {{ etiquetaResultado(registro.resultado) }}
+            · {{ tiempoTexto(registro.tiempoMs) }}
+            · {{ registro.puntuacion }} {{ t.puntosSufijo }}
+          </li>
+        </ol>
+      </section>
+
+      <section class="progresion-seccion" aria-labelledby="estadisticas-titulo">
+        <h3 id="estadisticas-titulo">{{ t.estadisticas }}</h3>
+        <dl class="estadisticas">
+          <div>
+            <dt>{{ t.partidas }}</dt>
+            <dd>{{ estadisticas.partidas }}</dd>
+          </div>
+          <div>
+            <dt>{{ t.completadas }}</dt>
+            <dd>{{ estadisticas.completadas }}</dd>
+          </div>
+          <div>
+            <dt>{{ t.abandonadas }}</dt>
+            <dd>{{ estadisticas.abandonadas }}</dd>
+          </div>
+          <div>
+            <dt>{{ t.mejorPuntuacion }}</dt>
+            <dd>{{ estadisticas.mejorPuntuacion ? estadisticas.mejorPuntuacion.valor : t.sinDatos }}</dd>
+          </div>
+          <div>
+            <dt>{{ t.mejorTiempo }}</dt>
+            <dd>
+              {{ estadisticas.mejorTiempo ? tiempoTexto(estadisticas.mejorTiempo.valor) : t.sinDatos }}
+            </dd>
+          </div>
+          <div>
+            <dt>{{ t.tiempoMedioEtiqueta }}</dt>
+            <dd>{{ textoTiempoMedio() }}</dd>
+          </div>
+          <div>
+            <dt>{{ t.precisionEtiqueta }}</dt>
+            <dd>{{ textoPrecision() }}</dd>
+          </div>
+          <div>
+            <dt>{{ t.rachaActual }}</dt>
+            <dd>{{ estadisticas.rachas.actual }}</dd>
+          </div>
+          <div>
+            <dt>{{ t.mejorRacha }}</dt>
+            <dd>{{ estadisticas.rachas.mejor }}</dd>
+          </div>
+          <div v-if="estadisticas.partidas > 0">
+            <dt>{{ t.ayudasUsadas }}</dt>
+            <dd>
+              {{ estadisticas.ayudas.pistas }} / {{ estadisticas.ayudas.reveladas }} /
+              {{ estadisticas.ayudas.soluciones }}
+            </dd>
+          </div>
+        </dl>
+
+        <h4>{{ t.porCategoria }}</h4>
+        <p v-if="estadisticas.porCategoria.length === 0">{{ t.sinDatos }}</p>
+        <ul v-else class="grupos">
+          <li v-for="grupo in estadisticas.porCategoria" :key="grupo.clave">
+            {{ grupo.clave }} · {{ grupo.partidas }} {{ t.partidas }} ·
+            {{ grupo.completadas }} {{ t.completadas }} · {{ t.mejorPuntuacion }}:
+            {{ grupo.mejorPuntuacion }}
+          </li>
+        </ul>
+
+        <h4>{{ t.porDificultad }}</h4>
+        <p v-if="estadisticas.porNivel.length === 0">{{ t.sinDatos }}</p>
+        <ul v-else class="grupos">
+          <li v-for="grupo in estadisticas.porNivel" :key="grupo.clave">
+            {{ etiquetaGrupoNivel(grupo.clave) }} · {{ grupo.partidas }} {{ t.partidas }} ·
+            {{ grupo.completadas }} {{ t.completadas }} · {{ t.mejorPuntuacion }}:
+            {{ grupo.mejorPuntuacion }}
+          </li>
+        </ul>
+      </section>
+
+      <section class="progresion-seccion" aria-labelledby="logros-titulo">
+        <h3 id="logros-titulo">{{ t.logros }}</h3>
+        <p>{{ textoLogros }}</p>
+        <ul class="logros">
+          <li v-for="logro in logrosConEstado" :key="logro.id" :class="{ desbloqueado: logro.desbloqueado }">
+            <strong>{{ logro.nombre }}</strong>: {{ logro.descripcion }}
+            <span class="logro-estado">
+              {{ logro.desbloqueado ? t.desbloqueado : t.bloqueado }}
+            </span>
+          </li>
+        </ul>
+      </section>
     </div>
   </section>
 </template>
@@ -934,6 +1809,11 @@ export default defineComponent({
   font-weight: 700;
 }
 
+.celda.pista {
+  text-decoration: underline;
+  text-decoration-thickness: 0.08em;
+}
+
 .celda.provisional {
   fill: var(--lexi-provisional);
   font-weight: 700;
@@ -946,6 +1826,82 @@ export default defineComponent({
 
 .controles {
   display: flex;
+}
+
+.controles-gestion,
+.controles-ayuda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.controles-ayuda {
+  min-width: 0;
+  margin: 0;
+  padding-top: 0.25rem;
+  border: 0;
+  border-top: 1px solid var(--lexi-borde);
+}
+
+.contador {
+  color: var(--lexi-texto-suave);
+  font-size: 0.8rem;
+}
+
+.ayuda-ayudas {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--lexi-texto-suave);
+  font-size: 0.8rem;
+}
+
+.aviso-ayuda {
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  color: var(--lexi-encontrada-3);
+  font-size: 0.9rem;
+  border: 1px solid var(--lexi-encontrada-3);
+  border-radius: 0.375rem;
+}
+
+.aviso-datos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
+  color: var(--lexi-texto);
+  font-size: 0.9rem;
+  background: var(--lexi-superficie);
+  border: 1px solid var(--lexi-encontrada-2);
+  border-radius: 0.5rem;
+}
+
+.boton-en-linea {
+  min-height: auto;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.85rem;
+}
+
+.temporizador {
+  margin: 0.25rem 0 0;
+  color: var(--lexi-texto);
+  font-family: var(--lexi-fuente-letras);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.temporizador.urgente {
+  color: var(--lexi-encontrada-3);
+}
+
+.estado-pausa {
+  margin: 0.25rem 0 0;
+  color: var(--lexi-texto-suave);
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 
 .control {
@@ -1093,6 +2049,11 @@ export default defineComponent({
 .boton:focus-visible {
   outline: 2px solid var(--lexi-foco);
   outline-offset: 2px;
+}
+
+.boton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .boton-icono {
@@ -1351,6 +2312,73 @@ export default defineComponent({
   .celebracion-panel {
     animation: none;
   }
+}
+
+.resumen {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.75rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--lexi-texto-suave);
+  font-size: 0.9rem;
+}
+
+.progresion-seccion {
+  margin-top: 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--lexi-borde);
+}
+
+.progresion-seccion h3,
+.progresion-seccion h4 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.historial,
+.grupos,
+.logros {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--lexi-texto-suave);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.estadisticas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.estadisticas div {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--lexi-borde);
+  border-radius: 0.375rem;
+}
+
+.estadisticas dt {
+  color: var(--lexi-texto-suave);
+  font-size: 0.8rem;
+}
+
+.estadisticas dd {
+  margin: 0.1rem 0 0;
+  font-weight: 600;
+}
+
+.logros li.desbloqueado {
+  color: var(--lexi-texto);
+}
+
+.logro-estado {
+  margin-left: 0.35rem;
+  color: var(--lexi-texto-suave);
+  font-size: 0.8rem;
+  text-transform: uppercase;
 }
 
 .visualmente-oculto {

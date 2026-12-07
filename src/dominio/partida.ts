@@ -42,11 +42,31 @@ export const ESTADOS_CICLO = ["preparada", "en_curso", "pausada", "completada", 
 
 export type EstadoCiclo = (typeof ESTADOS_CICLO)[number];
 
+/** Ayudas de la partida (RF-58 a RF-61). La pista consume una disponible. */
+export interface AyudasPartida {
+  readonly pistasDisponibles: number;
+  readonly pistasUsadas: number;
+  readonly reveladas: number;
+  readonly solucionUsada: boolean;
+}
+
+/** Intentos reales de selección, para la precisión (RF-66). */
+export interface IntentosSeleccion {
+  readonly total: number;
+  readonly acertados: number;
+}
+
 export interface OpcionesEstadoPartida {
   readonly modo?: ModoJuego;
   /** `null` sin límite; en Contrarreloj el valor por defecto es el documentado. */
   readonly limiteTiempoSegundos?: number | null;
   readonly ciclo?: EstadoCiclo;
+  /** Pistas que concede el nivel; por defecto ninguna. */
+  readonly pistasDisponibles?: number;
+  /** Ayudas ya consumidas al restaurar una instantánea. */
+  readonly ayudas?: AyudasPartida;
+  /** Intentos ya registrados al restaurar una instantánea. */
+  readonly intentos?: IntentosSeleccion;
 }
 
 export interface EstadoPartida {
@@ -58,6 +78,8 @@ export interface EstadoPartida {
   readonly modo: ModoJuego;
   /** Límite temporal del modo; solo Contrarreloj lo usa. */
   readonly limiteTiempoSegundos: number | null;
+  readonly ayudas: AyudasPartida;
+  readonly intentos: IntentosSeleccion;
 }
 
 /**
@@ -67,6 +89,12 @@ export interface EstadoPartida {
  */
 export function crearEstadoPartida(partida: Partida, opciones: OpcionesEstadoPartida = {}): EstadoPartida {
   const modo = opciones.modo ?? "clasico";
+  const ayudas: AyudasPartida = opciones.ayudas ?? {
+    pistasDisponibles: opciones.pistasDisponibles ?? 0,
+    pistasUsadas: 0,
+    reveladas: 0,
+    solucionUsada: false,
+  };
   return {
     partida,
     objetivos: partida.objetivos,
@@ -80,6 +108,8 @@ export function crearEstadoPartida(partida: Partida, opciones: OpcionesEstadoPar
         : modo === "contrarreloj"
           ? LIMITE_CONTRARRELOJ_SEGUNDOS
           : null,
+    ayudas,
+    intentos: opciones.intentos ?? { total: 0, acertados: 0 },
   };
 }
 
@@ -170,23 +200,120 @@ export function cancelarSeleccion(estado: EstadoPartida): EstadoPartida {
   return estado.provisional.length === 0 ? estado : { ...estado, provisional: [] };
 }
 
+function yaEncontrada(estado: EstadoPartida, colocacion: Colocacion): boolean {
+  return estado.encontradas.some((encontrada) => recorridoIgual(encontrada.celdas, colocacion.celdas));
+}
+
 /**
  * Cierra una selección: si coincide, registra la colocación como encontrada y
  * limpia la provisional; si no coincide, cancela sin tocar encontradas (RF-30).
+ * En pausa o en un estado final la selección queda bloqueada (RF-50).
  */
 export function completarSeleccion(estado: EstadoPartida, trayectoria: Trayectoria): EstadoPartida {
+  if (estado.ciclo !== "en_curso") return cancelarSeleccion(estado);
   const resultado = validarTrayectoria(estado, trayectoria);
   if (!resultado.valida) return cancelarSeleccion(estado);
-
-  const yaEncontrada = estado.encontradas.some((encontrada) =>
-    recorridoIgual(encontrada.celdas, resultado.colocacion.celdas),
-  );
-  if (yaEncontrada) return cancelarSeleccion(estado);
+  if (yaEncontrada(estado, resultado.colocacion)) return cancelarSeleccion(estado);
 
   return {
     ...estado,
     encontradas: [...estado.encontradas, resultado.colocacion],
     provisional: [],
+  };
+}
+
+/**
+ * Variante de `completarSeleccion` que registra el intento real (RF-66): cada
+ * cierre de selección cuenta como intento y solo cuenta como acierto si añade
+ * una palabra nueva. Un cierre bloqueado por pausa no es un intento.
+ */
+export function completarSeleccionConIntento(estado: EstadoPartida, trayectoria: Trayectoria): EstadoPartida {
+  if (estado.ciclo !== "en_curso") return estado;
+  const resultado = validarTrayectoria(estado, trayectoria);
+  const acertado = resultado.valida && !yaEncontrada(estado, resultado.colocacion);
+  return {
+    ...completarSeleccion(estado, trayectoria),
+    intentos: {
+      total: estado.intentos.total + 1,
+      acertados: estado.intentos.acertados + (acertado ? 1 : 0),
+    },
+  };
+}
+
+/** Motivos de rechazo de una ayuda (RF-58 a RF-61). */
+export const MOTIVOS_AYUDA = ["transicion_no_permitida", "sin_pistas", "sin_objetivos_pendientes"] as const;
+
+export type MotivoAyuda = (typeof MOTIVOS_AYUDA)[number];
+
+/** Resultado de una ayuda: el estado nuevo y, en la pista, la colocación señalada. */
+export type ResultadoAyuda =
+  | { readonly ok: true; readonly estado: EstadoPartida; readonly colocacion: Colocacion | null }
+  | { readonly ok: false; readonly motivo: MotivoAyuda };
+
+function primeraPendiente(estado: EstadoPartida): Colocacion | null {
+  return estado.objetivos.find((objetivo) => !yaEncontrada(estado, objetivo)) ?? null;
+}
+
+/**
+ * Pista de localización (RF-58): señala el inicio real de la primera palabra no
+ * encontrada y consume una pista disponible. Sin pistas o sin pendientes se
+ * rechaza con motivo y sin consumir nada.
+ */
+export function usarPista(estado: EstadoPartida): ResultadoAyuda {
+  if (estado.ciclo !== "en_curso") return { ok: false, motivo: "transicion_no_permitida" };
+  if (estado.ayudas.pistasUsadas >= estado.ayudas.pistasDisponibles) {
+    return { ok: false, motivo: "sin_pistas" };
+  }
+  const colocacion = primeraPendiente(estado);
+  if (!colocacion) return { ok: false, motivo: "sin_objetivos_pendientes" };
+  return {
+    ok: true,
+    colocacion,
+    estado: {
+      ...estado,
+      ayudas: { ...estado.ayudas, pistasUsadas: estado.ayudas.pistasUsadas + 1 },
+    },
+  };
+}
+
+/**
+ * Revela una palabra (RF-59): la primera pendiente queda encontrada y se
+ * registra la ayuda. No consume pistas: la penalización es de puntuación.
+ */
+export function revelarPalabra(estado: EstadoPartida): ResultadoAyuda {
+  if (estado.ciclo !== "en_curso") return { ok: false, motivo: "transicion_no_permitida" };
+  const colocacion = primeraPendiente(estado);
+  if (!colocacion) return { ok: false, motivo: "sin_objetivos_pendientes" };
+  return {
+    ok: true,
+    colocacion,
+    estado: {
+      ...estado,
+      encontradas: [...estado.encontradas, colocacion],
+      provisional: [],
+      ayudas: { ...estado.ayudas, reveladas: estado.ayudas.reveladas + 1 },
+    },
+  };
+}
+
+/**
+ * Solución completa (RF-60): todas las colocaciones quedan encontradas y la
+ * partida termina como completada. Se registra la ayuda; la penalización es de
+ * puntuación. Documentado en docs/DESIGN.md.
+ */
+export function mostrarSolucion(estado: EstadoPartida): ResultadoAyuda {
+  if (estado.ciclo !== "en_curso") return { ok: false, motivo: "transicion_no_permitida" };
+  if (primeraPendiente(estado) === null) return { ok: false, motivo: "sin_objetivos_pendientes" };
+  return {
+    ok: true,
+    colocacion: null,
+    estado: {
+      ...estado,
+      encontradas: [...estado.objetivos],
+      provisional: [],
+      ciclo: "completada",
+      ayudas: { ...estado.ayudas, solucionUsada: true },
+    },
   };
 }
 
