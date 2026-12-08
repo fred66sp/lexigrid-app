@@ -43,7 +43,7 @@ describe("service worker (RF-93)", () => {
     expect(serviceWorker).toContain('"/index.html"');
     expect(serviceWorker).toContain("html.match");
     expect(serviceWorker).toContain("cache.add(url)");
-    expect(serviceWorker).toContain("cache.match(request)");
+    expect(serviceWorker).toContain("cache.match(request, { ignoreVary: true })");
     expect(serviceWorker).toContain("cache.put(request");
     expect(serviceWorker).toContain("skipWaiting");
     expect(serviceWorker).toContain("clients.claim");
@@ -52,7 +52,16 @@ describe("service worker (RF-93)", () => {
   it("responde sin red a las navegaciones con el índice cacheado", () => {
     expect(serviceWorker).toMatch(/request\.mode === "navigate"/);
     expect(serviceWorker).toContain('cache.put("/index.html"');
-    expect(serviceWorker).toContain('cache.match("/index.html")');
+    expect(serviceWorker).toContain('cache.match("/index.html", { ignoreVary: true })');
+  });
+
+  it("busca en la caché ignorando Vary (D-01: `Vary: Origin` deja el offline en blanco)", () => {
+    // Prueba de fuente a propósito: `caches` no existe en jsdom y reimplementar
+    // el handler duplicaría la lógica. El fallo real se reprodujo en navegador
+    // con un servidor que emite `Vary: Origin` (docs/verificacion.md, D-01).
+    const busquedas = serviceWorker.split("\n").filter((linea) => linea.includes("cache.match("));
+    expect(busquedas).toHaveLength(2);
+    for (const linea of busquedas) expect(linea).toContain("ignoreVary: true");
   });
 
   it("no depende de servicios externos (RF-92)", () => {

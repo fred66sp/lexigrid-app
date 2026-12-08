@@ -3,7 +3,9 @@
  * `install` se precargan las rutas fijas y los assets construidos que
  * referencia el index.html del build. Las navegaciones van primero a la red
  * (un build nuevo llega sin esperar al SW) y caen al índice cacheado sin red;
- * los assets con hash son inmutables y se sirven cache-first.
+ * los assets con hash son inmutables y se sirven cache-first. Las búsquedas
+ * ignoran `Vary`: con `Vary: Origin` (vite preview) una petición con `Origin`
+ * no coincidía con la entrada precargada sin él y el offline quedaba en blanco.
  * Sin backend ni servicios externos. Estrategia completa: docs/DESIGN.md.
  */
 const CACHE = "lexigrid-v1";
@@ -57,10 +59,10 @@ self.addEventListener("fetch", (evento) => {
           if (respuesta.ok) await cache.put("/index.html", respuesta.clone());
           return respuesta;
         } catch {
-          return (await cache.match("/index.html")) ?? Response.error();
+          return (await cache.match("/index.html", { ignoreVary: true })) ?? Response.error();
         }
       }
-      const guardada = await cache.match(request);
+      const guardada = await cache.match(request, { ignoreVary: true });
       if (guardada) return guardada;
       try {
         const respuesta = await fetch(request);
