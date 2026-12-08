@@ -10,7 +10,7 @@ import type { VueWrapper } from "@vue/test-utils";
 import { mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EstadoPartida } from "../dominio/partida.ts";
-import { crearEstadoPartida } from "../dominio/partida.ts";
+import { completarPartida, crearEstadoPartida } from "../dominio/partida.ts";
 import type { Colocacion, Coordenada, Partida } from "../motor/tipos.ts";
 import App from "./App.vue";
 import appVue from "./App.vue?raw";
@@ -20,6 +20,9 @@ const temaCss = readFileSync("src/interfaz/tema.css", "utf8");
 interface Vm {
   estado: EstadoPartida;
   cursor: Coordenada;
+  pausar(): void;
+  reanudar(): void;
+  abandonar(): void;
 }
 
 function vm(wrapper: VueWrapper): Vm {
@@ -151,11 +154,16 @@ describe("semántica del tablero (RNF-17)", () => {
 });
 
 describe("alternativas a la identificación por color (RNF-18)", () => {
-  it("encontrada, provisional, pista y cursor usan forma distinta del relleno", () => {
-    expect(reglaDesde(".celda.encontrada")).toMatch(/text-decoration: underline/);
-    expect(reglaDesde(".celda.provisional")).toMatch(/text-decoration: underline double/);
-    expect(reglaDesde(".celda.pista")).toMatch(/text-decoration: underline dotted/);
-    expect(reglaDesde(".tablero:focus .celda.cursor")).toMatch(/stroke-dasharray/);
+  it("encontrada, provisional, pista y cursor usan geometría distinta del relleno", () => {
+    // Encontradas: tres patrones de trazo (sólido, discontinuo y punteado).
+    expect(reglaDesde(".trazo-1 .trazo-linea")).toMatch(/stroke-dasharray: none/);
+    expect(reglaDesde(".trazo-2 .trazo-linea")).toMatch(/stroke-dasharray:/);
+    expect(reglaDesde(".trazo-3 .trazo-linea")).toMatch(/stroke-dasharray:/);
+    // Provisional: banda con agarres; pista: anillo discontinuo; cursor: doble anillo.
+    expect(reglaDesde(".trazo-provisional .provisional-linea")).toMatch(/stroke-dasharray:/);
+    expect(reglaDesde(".pista-aro")).toMatch(/stroke-dasharray:/);
+    expect(reglaDesde(".cursor-anillo {")).toMatch(/fill: none/);
+    expect(reglaDesde(".cursor-anillo-interior")).toMatch(/fill: none/);
   });
 
   it("los estados producen clases distintas en el DOM", async () => {
@@ -215,6 +223,53 @@ describe("anuncios accesibles (RNF-23)", () => {
 
     await seleccionar(wrapper, svg, SOL);
     expect(wrapper.get("#anuncio-fin").text()).toContain("completada");
+  });
+});
+
+describe("D-02 la pausa no es terminal", () => {
+  it("solo declara la pausa cuando el ciclo es pausada", async () => {
+    const { wrapper } = await montar();
+    expect(wrapper.find(".estado-pausa").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("Partida en pausa");
+
+    vm(wrapper).pausar();
+    await asentar(wrapper);
+    const pausa = wrapper.get(".estado-pausa");
+    expect(pausa.attributes("role")).toBe("status");
+    expect(pausa.text()).toBe("Partida en pausa");
+    expect(wrapper.find('button[aria-label="Reanudar"]').exists()).toBe(true);
+
+    vm(wrapper).reanudar();
+    await asentar(wrapper);
+    expect(wrapper.find(".estado-pausa").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("completada y abandonada no muestran pausa ni reanudar", async () => {
+    const completo = await montar();
+    const estado = vm(completo.wrapper).estado;
+    const resultado = completarPartida({ ...estado, encontradas: [...estado.objetivos] });
+    if (!resultado.ok) throw new Error("El estado de prueba no se puede completar");
+    vm(completo.wrapper).estado = resultado.estado;
+    await asentar(completo.wrapper);
+
+    expect(vm(completo.wrapper).estado.ciclo).toBe("completada");
+    expect(completo.wrapper.find(".estado-pausa").exists()).toBe(false);
+    expect(completo.wrapper.text()).not.toContain("Partida en pausa");
+    expect(completo.wrapper.find('button[aria-label="Reanudar"]').exists()).toBe(false);
+    expect(completo.wrapper.find('button[aria-label="Pausar"]').exists()).toBe(false);
+    completo.wrapper.unmount();
+
+    const abandonado = await montar();
+    vm(abandonado.wrapper).abandonar();
+    await asentar(abandonado.wrapper);
+
+    expect(vm(abandonado.wrapper).estado.ciclo).toBe("abandonada");
+    expect(abandonado.wrapper.find(".estado-pausa").exists()).toBe(false);
+    expect(abandonado.wrapper.text()).not.toContain("Partida en pausa");
+    expect(abandonado.wrapper.find('button[aria-label="Reanudar"]').exists()).toBe(false);
+    expect(abandonado.wrapper.find('button[aria-label="Pausar"]').exists()).toBe(false);
+    abandonado.wrapper.unmount();
   });
 });
 

@@ -332,7 +332,7 @@ reproducibles desde la única partida registrada. Captura:
 | Configurar (cabecera) | Abre el diálogo de configuración |
 | Desafío diario (cabecera) | Genera el tablero del día; repetirlo da el mismo tablero |
 | Progresión (cabecera) | Abre el panel con historial, estadísticas y logros |
-| Nueva partida (bajo el tablero) | Tablero distinto y progreso a 0 de 6 |
+| Nueva partida (cabecera) | Tablero distinto y progreso a 0 de 6 |
 | Descargar SVG | Descarga `lexigrid-animales.svg` |
 | Imprimir sin solución | Invoca `window.print`; hoja con 100 letras y 0 colocaciones |
 | Imprimir con solución | Invoca `window.print`; hoja con 100 letras y 6 colocaciones |

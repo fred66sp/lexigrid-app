@@ -9,7 +9,9 @@
       "!**/.tasks-ai",
       "!**/.agent-memory",
       "!**/.codegraph",
-      "!**/*.md"
+      "!**/*.md",
+      "!**/.explanations",
+      "!**/.playwright-cli"
     ]
   },
   "html": {

@@ -47,6 +47,7 @@ import {
   guardarLogros,
   IDS_LOGROS,
   nuevosLogros,
+  PUNTOS_POR_PALABRA,
   PUNTOS_POR_PISTA,
   PUNTOS_POR_REVELADA,
   PUNTOS_POR_SOLUCION,
@@ -284,13 +285,94 @@ export default defineComponent({
     completada(): boolean {
       return this.totalObjetivos > 0 && this.numEncontradas === this.totalObjetivos;
     },
-    objetivosConEstado(): ReadonlyArray<{ texto: string; encontrada: boolean }> {
-      return this.estado.objetivos.map((objetivo) => ({
-        texto: objetivo.textoMostrado,
-        encontrada: this.estado.encontradas.some(
+    objetivosConEstado(): ReadonlyArray<{
+      texto: string;
+      encontrada: boolean;
+      patron: number | null;
+      longitud: number;
+    }> {
+      return this.estado.objetivos.map((objetivo) => {
+        const posicion = this.estado.encontradas.findIndex(
           (encontrada) => encontrada.textoNormalizado === objetivo.textoNormalizado,
-        ),
+        );
+        return {
+          texto: objetivo.textoMostrado,
+          encontrada: posicion !== -1,
+          patron: posicion === -1 ? null : (posicion % 3) + 1,
+          longitud: objetivo.textoMostrado.length,
+        };
+      });
+    },
+    encontradasObjetivos(): ReadonlyArray<{
+      texto: string;
+      patron: number | null;
+    }> {
+      return this.objetivosConEstado.filter((objetivo) => objetivo.encontrada);
+    },
+    pendientesObjetivos(): ReadonlyArray<{ texto: string; longitud: number }> {
+      return this.objetivosConEstado.filter((objetivo) => !objetivo.encontrada);
+    },
+    /** Chip de cabecera: modo y dimensiones reales del tablero. */
+    chipModo(): string {
+      return `${this.etiquetaModo} · ${this.tablero.filas}×${this.tablero.columnas}`;
+    },
+    puntosPalabraTexto(): string {
+      return interpolar(this.t.puntosPalabra, { n: PUNTOS_POR_PALABRA });
+    },
+    ayudasUsadasTotal(): number {
+      return (
+        this.estado.ayudas.pistasUsadas +
+        this.estado.ayudas.reveladas +
+        (this.estado.ayudas.solucionUsada ? 1 : 0)
+      );
+    },
+    textoAyudasUsadas(): string {
+      return interpolar(this.ayudasUsadasTotal === 1 ? this.t.ayudaUsada : this.t.ayudasUsadasContador, {
+        n: this.ayudasUsadasTotal,
+      });
+    },
+    costePistaTexto(): string {
+      return interpolar(this.t.costeAyuda, { n: PUNTOS_POR_PISTA });
+    },
+    costeReveladaTexto(): string {
+      return interpolar(this.t.costeAyuda, { n: PUNTOS_POR_REVELADA });
+    },
+    costeSolucionTexto(): string {
+      return interpolar(this.t.costeAyuda, { n: PUNTOS_POR_SOLUCION });
+    },
+    /** Celdas con iluminación local: selección provisional y cursor. */
+    celdasBrillo(): ReadonlyArray<Coordenada> {
+      const celdas = [...this.estado.provisional];
+      if (!celdas.some((celda) => mismaCelda(celda, this.cursor))) celdas.push(this.cursor);
+      return celdas;
+    },
+    /** Trazos de palabras encontradas: color y patrón rotan con el orden de hallazgo. */
+    encontradasTrazadas(): ReadonlyArray<{
+      indice: number;
+      inicio: { x: number; y: number };
+      fin: { x: number; y: number };
+    }> {
+      return this.estado.encontradas.map((colocacion, posicion) => ({
+        indice: posicion % 3,
+        inicio: this.centroDe(colocacion.inicio),
+        fin: this.centroDe(colocacion.fin),
       }));
+    },
+    /** Banda provisional entre el primer y el último toque de la trayectoria. */
+    provisionalTrazada(): { inicio: { x: number; y: number }; fin: { x: number; y: number } } | null {
+      const celdas = this.estado.provisional;
+      const primera = celdas[0];
+      const ultima = celdas[celdas.length - 1];
+      if (celdas.length < 2 || !primera || !ultima) return null;
+      return { inicio: this.centroDe(primera), fin: this.centroDe(ultima) };
+    },
+    pistaCentro(): { x: number; y: number } | null {
+      return this.pistaCelda ? this.centroDe(this.pistaCelda) : null;
+    },
+    estadoCicloEtiqueta(): string {
+      if (this.estado.ciclo === "abandonada") return this.t.resumenRotuloAbandonada;
+      if (this.estado.ciclo === "completada") return this.t.celebracionRotulo;
+      return this.etiquetaModo;
     },
     /** Hoja imprimible del estado actual; oculta en pantalla, visible al imprimir (RF-81/82). */
     hojaImpresionHtml(): string {
@@ -922,6 +1004,22 @@ export default defineComponent({
       await this.$nextTick();
       (this.$refs.progresion as HTMLElement | undefined)?.focus();
     },
+    /** «Jugar» de la cabecera: lleva el foco al tablero sin desplazar la página. */
+    irAlTablero() {
+      (this.$refs.tablero as SVGSVGElement | undefined)?.focus();
+    },
+    abrirInstrucciones() {
+      const instrucciones = this.$refs.instrucciones as HTMLDetailsElement | undefined;
+      if (!instrucciones) return;
+      instrucciones.open = true;
+      instrucciones.querySelector("summary")?.focus();
+    },
+    /** Estadísticas y Logros abren el mismo diálogo, anclado a su sección. */
+    async abrirProgresionSeccion(seccion: "estadisticas" | "logros") {
+      await this.abrirProgresion();
+      const dialogo = this.$refs.progresion as HTMLElement | undefined;
+      dialogo?.querySelector(`#${seccion}-titulo`)?.scrollIntoView?.({ block: "start" });
+    },
     cerrarProgresion() {
       this.progresionAbierta = false;
     },
@@ -1015,8 +1113,27 @@ export default defineComponent({
     encontrada(fila: number, columna: number): boolean {
       return esCeldaEncontrada(this.estado, { fila, columna });
     },
+    /** Patrón 1–3 de la palabra encontrada que ocupa la celda; null si no pertenece a ninguna. */
+    patronDeCelda(fila: number, columna: number): number | null {
+      const posicion = this.estado.encontradas.findIndex((colocacion) =>
+        colocacion.celdas.some((celda) => celda.fila === fila && celda.columna === columna),
+      );
+      return posicion === -1 ? null : (posicion % 3) + 1;
+    },
     /** Geometría compartida con la exportación (RF-80); expuesta a la plantilla. */
     posicionDeLetra,
+    centroDe(celda: Coordenada): { x: number; y: number } {
+      return { x: celda.columna + 0.5, y: celda.fila + 0.5 };
+    },
+    romboDe(centro: { x: number; y: number }, radio = 0.12): string {
+      return [
+        `M ${centro.x} ${centro.y - radio}`,
+        `L ${centro.x + radio} ${centro.y}`,
+        `L ${centro.x} ${centro.y + radio}`,
+        `L ${centro.x - radio} ${centro.y}`,
+        "Z",
+      ].join(" ");
+    },
     esPista(fila: number, columna: number): boolean {
       return this.pistaCelda?.fila === fila && this.pistaCelda.columna === columna;
     },
@@ -1193,23 +1310,36 @@ export default defineComponent({
 
 <template>
   <main class="partida">
-    <header class="cabecera">
-      <h1 class="marca">
-        <svg class="marca-logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-          <rect class="logo-fondo" x="0.5" y="0.5" width="31" height="31" rx="7" />
-          <rect class="logo-celda" x="13" y="6" width="5.5" height="5.5" rx="1.2" />
-          <rect class="logo-celda" x="20" y="6" width="5.5" height="5.5" rx="1.2" />
-          <rect class="logo-celda" x="13" y="13" width="5.5" height="5.5" rx="1.2" />
-          <rect class="logo-celda" x="20" y="13" width="5.5" height="5.5" rx="1.2" />
-          <rect class="logo-acento" x="6" y="6" width="5.5" height="5.5" rx="1.2" />
-          <rect class="logo-acento" x="6" y="13" width="5.5" height="5.5" rx="1.2" />
-          <rect class="logo-acento" x="6" y="20" width="5.5" height="5.5" rx="1.2" />
-          <rect class="logo-acento" x="13" y="20" width="5.5" height="5.5" rx="1.2" />
-          <rect class="logo-acento" x="20" y="20" width="5.5" height="5.5" rx="1.2" />
-        </svg>
-        <span>LEXIGRID</span>
-      </h1>
+    <header class="cabecera anim" style="--i: 0;">
+      <div class="marca-grupo">
+        <h1 class="marca">
+          <svg class="marca-logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+            <rect class="logo-fondo" x="0.5" y="0.5" width="31" height="31" rx="8" />
+            <rect class="logo-1" x="6" y="6" width="8" height="8" rx="2" />
+            <rect class="logo-2" x="18" y="6" width="8" height="8" rx="2" />
+            <rect class="logo-3" x="6" y="18" width="8" height="8" rx="2" />
+            <rect class="logo-1" x="18" y="18" width="8" height="8" rx="2" />
+          </svg>
+          <span>LEXIGRID</span>
+        </h1>
+        <p class="marca-sufijo" aria-hidden="true">Studio</p>
+      </div>
+      <nav class="nav-cabecera" :aria-label="t.navegacion">
+        <button class="nav-enlace nav-enlace-activo" type="button" @click="irAlTablero">
+          {{ t.jugar }}
+        </button>
+        <button class="nav-enlace" type="button" @click="abrirInstrucciones">
+          {{ t.instrucciones }}
+        </button>
+        <button class="nav-enlace" type="button" @click="abrirProgresionSeccion('estadisticas')">
+          {{ t.estadisticas }}
+        </button>
+        <button class="nav-enlace" type="button" @click="abrirProgresionSeccion('logros')">
+          {{ t.logros }}
+        </button>
+      </nav>
       <div class="acciones-cabecera">
+        <span class="chip-modo">{{ chipModo }}</span>
         <div class="control">
           <button
             class="boton boton-icono"
@@ -1266,6 +1396,49 @@ export default defineComponent({
             {{ t.tooltipProgresion }}
           </span>
         </div>
+        <div v-if="seleccionable" class="control">
+          <button
+            class="boton boton-icono"
+            type="button"
+            :aria-label="t.pausar"
+            aria-describedby="tooltip-pausar"
+            @click="pausar"
+          >
+            <Icono nombre="pausa" />
+          </button>
+          <span id="tooltip-pausar" class="tooltip" role="tooltip">
+            {{ t.tooltipPausar }}
+          </span>
+        </div>
+        <div v-else-if="estado.ciclo === 'pausada'" class="control">
+          <button
+            class="boton boton-icono"
+            type="button"
+            :aria-label="t.reanudar"
+            aria-describedby="tooltip-reanudar"
+            @click="reanudar"
+          >
+            <Icono nombre="reanudar" />
+          </button>
+          <span id="tooltip-reanudar" class="tooltip" role="tooltip">
+            {{ t.tooltipReanudar }}
+          </span>
+        </div>
+        <div class="control controles">
+          <button
+            ref="botonNueva"
+            class="boton boton-primario boton-cabecera"
+            type="button"
+            aria-describedby="tooltip-nueva"
+            @click="nuevaPartida"
+          >
+            <Icono nombre="nueva" />
+            <span>{{ t.nuevaPartida }}</span>
+          </button>
+          <span id="tooltip-nueva" class="tooltip" role="tooltip">
+            {{ t.tooltipNueva }}
+          </span>
+        </div>
       </div>
     </header>
 
@@ -1278,131 +1451,376 @@ export default defineComponent({
 
     <div class="juego">
       <section class="zona-tablero" aria-labelledby="categoria-titulo">
-        <div class="titulo-categoria">
-          <h2 id="categoria-titulo">{{ categoria.nombre }}</h2>
-          <p>{{ intro }}</p>
-          <p class="modo-activo">{{ etiquetaModo }} · {{ reglaModo }}</p>
-          <details class="instrucciones">
-            <summary>{{ t.instrucciones }}</summary>
-            <ul>
-              <li>{{ t.instruccionesObjetivo }}</li>
-              <li>{{ t.instruccionesTeclado }}</li>
-              <li>{{ t.instruccionesToque }}</li>
-            </ul>
-          </details>
-          <p
-            v-if="tiempoVisible"
-            class="temporizador"
-            :class="{ urgente: contrarrelojUrgente }"
-            :aria-label="t.tiempoPartida"
-          >
-            <span class="temporizador-cifra">{{ tiempoTextoVisible }}</span>
-          </p>
-          <p v-if="!seleccionable" class="estado-pausa" role="status">{{ t.partidaPausada }}</p>
+        <div class="banda-categoria anim" style="--i: 1;">
+          <div class="titulo-categoria">
+            <h2 id="categoria-titulo">{{ categoria.nombre }}</h2>
+            <p>{{ intro }}</p>
+            <p class="modo-activo">{{ etiquetaModo }} · {{ reglaModo }}</p>
+          </div>
+          <div class="indicadores">
+            <div class="indicador">
+              <span class="indicador-etiqueta">{{ t.progresoEtiqueta }}</span>
+              <span class="indicador-fila">
+                <span class="indicador-valor">{{ numEncontradas }}/{{ totalObjetivos }}</span>
+                <span class="banda-pista" aria-hidden="true">
+                  <i :style="{ transform: `scaleX(${proporcion})` }"></i>
+                </span>
+              </span>
+            </div>
+            <div v-if="tiempoVisible" class="indicador">
+              <span class="indicador-etiqueta">{{ t.tiempoEtiqueta }}</span>
+              <p class="temporizador" :class="{ urgente: contrarrelojUrgente }" :aria-label="t.tiempoPartida">
+                <span class="temporizador-cifra">{{ tiempoTextoVisible }}</span>
+              </p>
+            </div>
+            <div class="indicador">
+              <span class="indicador-etiqueta">{{ t.puntosEtiqueta }}</span>
+              <span class="indicador-valor">{{ puntuacionActual }}</span>
+            </div>
+          </div>
         </div>
-        <svg
-          ref="tablero"
-          class="tablero"
-          :viewBox="viewBox"
-          role="application"
-          :aria-label="t.tableroEtiqueta"
-          :aria-activedescendant="idCursor"
-          tabindex="0"
-          style="touch-action: none;"
-          @pointerdown="punteroBaja"
-          @pointermove="punteroMueve"
-          @pointerup="punteroArriba"
-          @pointercancel="punteroCancelado"
-          @lostpointercapture="capturaPerdida"
-          @keydown="teclaPresionada"
-        >
-          <g v-for="(fila, indiceFila) in tablero.celdas" :key="indiceFila">
-            <text
-              v-for="(letra, indiceColumna) in fila"
-              :id="`celda-${indiceFila}-${indiceColumna}`"
-              :key="indiceColumna"
-              :aria-label="etiquetaCelda(indiceFila, indiceColumna, letra)"
-              class="celda"
+
+        <div class="tarjeta-tablero anim" style="--i: 2;">
+          <div class="tablero-cabecera">
+            <span v-if="estado.ciclo === 'pausada'" class="estado-pausa" role="status">
+              {{ t.partidaPausada }}
+            </span>
+            <span v-else class="chip-estado">{{ estadoCicloEtiqueta }}</span>
+          </div>
+
+          <div class="marco-tablero">
+            <svg
+              ref="tablero"
+              class="tablero"
+              :viewBox="viewBox"
+              role="application"
+              :aria-label="t.tableroEtiqueta"
+              :aria-activedescendant="idCursor"
+              tabindex="0"
+              style="touch-action: none;"
+              @pointerdown="punteroBaja"
+              @pointermove="punteroMueve"
+              @pointerup="punteroArriba"
+              @pointercancel="punteroCancelado"
+              @lostpointercapture="capturaPerdida"
+              @keydown="teclaPresionada"
+            >
+              <defs>
+                <radialGradient id="brillo-celda">
+                  <stop offset="0%" class="brillo-parada" />
+                  <stop offset="100%" class="brillo-parada-fin" />
+                </radialGradient>
+              </defs>
+              <rect
+                class="tablero-superficie"
+                x="0"
+                y="0"
+                :width="tablero.columnas"
+                :height="tablero.filas"
+                rx="0.42"
+              />
+              <g class="tablero-celdas" aria-hidden="true">
+                <template v-for="(fila, indiceFila) in tablero.celdas" :key="`fila-fondo-${indiceFila}`">
+                  <rect
+                    v-for="(letra, indiceColumna) in fila"
+                    :key="`celda-fondo-${indiceFila}-${indiceColumna}`"
+                    class="celda-fondo"
+                    :x="indiceColumna + 0.045"
+                    :y="indiceFila + 0.045"
+                    width="0.91"
+                    height="0.91"
+                    rx="0.18"
+                  />
+                </template>
+              </g>
+
+              <g class="celdas-brillo" aria-hidden="true">
+                <rect
+                  v-for="(celda, indiceBrillo) in celdasBrillo"
+                  :key="`brillo-${indiceBrillo}`"
+                  class="celda-brillo"
+                  :x="celda.columna + 0.04"
+                  :y="celda.fila + 0.04"
+                  width="0.92"
+                  height="0.92"
+                  rx="0.2"
+                />
+              </g>
+
+              <g
+                v-for="(trazo, indiceTrazo) in encontradasTrazadas"
+                :key="`trazo-${indiceTrazo}`"
+                class="trazo"
+                :class="`trazo-${trazo.indice + 1}`"
+                aria-hidden="true"
+              >
+                <line
+                  class="trazo-halo"
+                  :x1="trazo.inicio.x"
+                  :y1="trazo.inicio.y"
+                  :x2="trazo.fin.x"
+                  :y2="trazo.fin.y"
+                />
+                <line
+                  class="trazo-linea"
+                  :x1="trazo.inicio.x"
+                  :y1="trazo.inicio.y"
+                  :x2="trazo.fin.x"
+                  :y2="trazo.fin.y"
+                />
+                <template v-if="trazo.indice === 0">
+                  <circle class="marca-punto" :cx="trazo.inicio.x" :cy="trazo.inicio.y" r="0.07" />
+                  <circle class="marca-punto" :cx="trazo.fin.x" :cy="trazo.fin.y" r="0.07" />
+                </template>
+                <template v-else-if="trazo.indice === 1">
+                  <circle class="marca-anillo" :cx="trazo.inicio.x" :cy="trazo.inicio.y" r="0.085" />
+                  <circle class="marca-anillo" :cx="trazo.fin.x" :cy="trazo.fin.y" r="0.085" />
+                </template>
+                <template v-else>
+                  <path class="marca-rombo" :d="romboDe(trazo.inicio)" />
+                  <path class="marca-rombo" :d="romboDe(trazo.fin)" />
+                </template>
+              </g>
+
+              <g v-if="provisionalTrazada" class="trazo-provisional" aria-hidden="true">
+                <line
+                  class="provisional-halo"
+                  :x1="provisionalTrazada.inicio.x"
+                  :y1="provisionalTrazada.inicio.y"
+                  :x2="provisionalTrazada.fin.x"
+                  :y2="provisionalTrazada.fin.y"
+                />
+                <line
+                  class="provisional-linea"
+                  :x1="provisionalTrazada.inicio.x"
+                  :y1="provisionalTrazada.inicio.y"
+                  :x2="provisionalTrazada.fin.x"
+                  :y2="provisionalTrazada.fin.y"
+                />
+                <circle
+                  class="provisional-agarre"
+                  :cx="provisionalTrazada.inicio.x"
+                  :cy="provisionalTrazada.inicio.y"
+                  r="0.085"
+                />
+                <circle
+                  class="provisional-agarre"
+                  :cx="provisionalTrazada.fin.x"
+                  :cy="provisionalTrazada.fin.y"
+                  r="0.085"
+                />
+              </g>
+
+              <g v-if="pistaCentro" class="pista-anillo" aria-hidden="true">
+                <circle class="pista-halo" :cx="pistaCentro.x" :cy="pistaCentro.y" r="0.52" />
+                <circle class="pista-aro" :cx="pistaCentro.x" :cy="pistaCentro.y" r="0.52" />
+              </g>
+
+              <g class="cursor-anillos" aria-hidden="true">
+                <rect
+                  class="cursor-anillo"
+                  :x="cursor.columna + 0.005"
+                  :y="cursor.fila + 0.005"
+                  width="0.99"
+                  height="0.99"
+                  rx="0.21"
+                />
+                <rect
+                  class="cursor-anillo-interior"
+                  :x="cursor.columna + 0.06"
+                  :y="cursor.fila + 0.06"
+                  width="0.88"
+                  height="0.88"
+                  rx="0.17"
+                />
+              </g>
+
+              <g class="tablero-letras">
+                <template v-for="(fila, indiceFila) in tablero.celdas" :key="`fila-letras-${indiceFila}`">
+                  <text
+                    v-for="(letra, indiceColumna) in fila"
+                    :id="`celda-${indiceFila}-${indiceColumna}`"
+                    :key="`celda-${indiceFila}-${indiceColumna}`"
+                    :aria-label="etiquetaCelda(indiceFila, indiceColumna, letra)"
+                    class="celda"
+                    :class="{
+                      encontrada: encontrada(indiceFila, indiceColumna),
+                      'patron-1': patronDeCelda(indiceFila, indiceColumna) === 1,
+                      'patron-2': patronDeCelda(indiceFila, indiceColumna) === 2,
+                      'patron-3': patronDeCelda(indiceFila, indiceColumna) === 3,
+                      provisional: provisional(indiceFila, indiceColumna),
+                      pista: esPista(indiceFila, indiceColumna),
+                      cursor: cursor.fila === indiceFila && cursor.columna === indiceColumna,
+                    }"
+                    :x="posicionDeLetra(indiceFila, indiceColumna).x"
+                    :y="posicionDeLetra(indiceFila, indiceColumna).y"
+                    text-anchor="middle"
+                    font-size="0.7"
+                  >
+                    {{ letra }}
+                  </text>
+                </template>
+              </g>
+            </svg>
+            <div v-if="estado.ciclo === 'pausada'" class="velo-pausa" aria-hidden="true"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel-lateral anim" style="--i: 3;">
+        <section class="panel" aria-labelledby="palabras-titulo">
+          <div class="panel-cabecera">
+            <h2 id="palabras-titulo">{{ t.palabras }}</h2>
+            <span class="panel-cuenta">
+              {{ numEncontradas }}<small>/{{ totalObjetivos }}</small>
+            </span>
+          </div>
+          <div class="progreso">
+            <p id="progreso-texto" class="progreso-texto" aria-live="polite">
+              <span class="progreso-cifra">{{ numEncontradas }}</span>
+              {{ progresoResto }}
+            </p>
+            <div
+              class="progreso-pista"
+              role="progressbar"
+              aria-labelledby="progreso-texto"
+              aria-valuemin="0"
+              :aria-valuemax="totalObjetivos"
+              :aria-valuenow="numEncontradas"
+            >
+              <span class="progreso-relleno" :style="{ transform: `scaleX(${proporcion})` }"></span>
+            </div>
+          </div>
+          <ul v-if="encontradasObjetivos.length > 0" class="objetivos objetivos-encontradas">
+            <li
+              v-for="objetivo in encontradasObjetivos"
+              :key="objetivo.texto"
+              class="objetivo encontrada"
               :class="{
-                encontrada: encontrada(indiceFila, indiceColumna),
-                provisional: provisional(indiceFila, indiceColumna),
-                pista: esPista(indiceFila, indiceColumna),
-                cursor: cursor.fila === indiceFila && cursor.columna === indiceColumna,
+                'patron-1': objetivo.patron === 1,
+                'patron-2': objetivo.patron === 2,
+                'patron-3': objetivo.patron === 3,
               }"
-              :x="posicionDeLetra(indiceFila, indiceColumna).x"
-              :y="posicionDeLetra(indiceFila, indiceColumna).y"
-              text-anchor="middle"
-              font-size="0.7"
             >
-              {{ letra }}
-            </text>
-          </g>
-        </svg>
-        <div class="controles">
-          <div class="control">
-            <button
-              ref="botonNueva"
-              class="boton boton-ancho"
-              type="button"
-              aria-describedby="tooltip-nueva"
-              @click="nuevaPartida"
-            >
-              <Icono nombre="nueva" />
-              <span>{{ t.nuevaPartida }}</span>
-            </button>
-            <span id="tooltip-nueva" class="tooltip" role="tooltip">
-              {{ t.tooltipNueva }}
-            </span>
+              <Icono nombre="encontrada" />
+              <svg
+                v-if="objetivo.patron"
+                class="patron-svg"
+                viewBox="0 0 34 11"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <template v-if="objetivo.patron === 1">
+                  <path d="M2 5.5H32" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                  <circle cx="2" cy="5.5" r="1.8" fill="currentColor" />
+                  <circle cx="32" cy="5.5" r="1.8" fill="currentColor" />
+                </template>
+                <template v-else-if="objetivo.patron === 2">
+                  <path
+                    d="M2 5.5H32"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-dasharray="7 5"
+                  />
+                  <circle cx="2" cy="5.5" r="2.3" stroke="currentColor" stroke-width="1.2" fill="none" />
+                  <circle cx="32" cy="5.5" r="2.3" stroke="currentColor" stroke-width="1.2" fill="none" />
+                </template>
+                <template v-else>
+                  <path
+                    d="M2 5.5H32"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-dasharray="1.5 4.5"
+                  />
+                  <path d="M4 2.5l3 3-3 3-3-3z" fill="currentColor" />
+                  <path d="M30 2.5l3 3-3 3-3-3z" fill="currentColor" />
+                </template>
+              </svg>
+              <span class="objetivo-texto">{{ objetivo.texto }}</span>
+              <span class="objetivo-meta">{{ puntosPalabraTexto }}</span>
+              <span class="visualmente-oculto"> {{ t.encontrada }}</span>
+            </li>
+          </ul>
+          <template v-if="pendientesObjetivos.length > 0">
+            <h3 class="panel-subtitulo">
+              <span>{{ t.pendientes }}</span>
+              <span class="panel-subtitulo-cuenta">{{ pendientesObjetivos.length }}</span>
+            </h3>
+            <ul class="objetivos objetivos-pendientes">
+              <li v-for="objetivo in pendientesObjetivos" :key="objetivo.texto" class="objetivo">
+                <span class="objetivo-texto">{{ objetivo.texto }}</span>
+                <b class="objetivo-longitud">{{ objetivo.longitud }}</b>
+              </li>
+            </ul>
+          </template>
+        </section>
+
+        <p v-if="avisoAyuda" class="aviso-ayuda" role="alert">{{ avisoAyuda }}</p>
+
+        <section class="panel panel-ayudas" aria-labelledby="ayudas-titulo">
+          <div class="panel-cabecera">
+            <h2 id="ayudas-titulo">{{ t.ayudas }}</h2>
+            <span class="ayudas-contador">{{ textoAyudasUsadas }}</span>
           </div>
-        </div>
+          <div class="ayudas-filas">
+            <div class="control ayuda-fila">
+              <button
+                class="boton ayuda-boton"
+                type="button"
+                :aria-label="t.pista"
+                aria-describedby="tooltip-pista"
+                :disabled="!seleccionable || pistasRestantes === 0"
+                @click="pedirPista"
+              >
+                <span>{{ t.pista }}</span>
+                <span class="ayuda-coste">{{ costePistaTexto }}</span>
+              </button>
+              <span id="tooltip-pista" class="tooltip" role="tooltip">
+                {{ t.tooltipPista }}
+              </span>
+            </div>
+            <div class="control ayuda-fila">
+              <button
+                class="boton ayuda-boton"
+                type="button"
+                :aria-label="t.revelar"
+                aria-describedby="tooltip-revelar"
+                :disabled="!seleccionable || !hayPendientes"
+                @click="revelar"
+              >
+                <span>{{ t.ayudaRevelarLetra }}</span>
+                <span class="ayuda-coste">{{ costeReveladaTexto }}</span>
+              </button>
+              <span id="tooltip-revelar" class="tooltip" role="tooltip">
+                {{ t.tooltipRevelar }}
+              </span>
+            </div>
+            <div class="control ayuda-fila">
+              <button
+                class="boton ayuda-boton"
+                type="button"
+                :aria-label="t.solucion"
+                aria-describedby="tooltip-solucion"
+                :disabled="!seleccionable || !hayPendientes"
+                @click="aplicarSolucion"
+              >
+                <span>{{ t.ayudaMostrarSolucion }}</span>
+                <span class="ayuda-coste">{{ costeSolucionTexto }}</span>
+              </button>
+              <span id="tooltip-solucion" class="tooltip" role="tooltip">
+                {{ t.tooltipSolucion }}
+              </span>
+            </div>
+          </div>
+          <p v-if="pistaCelda" class="ayuda-pista-activa" role="status">{{ t.ayudaPistaActiva }}</p>
+        </section>
 
-        <fieldset class="controles-exportacion">
-          <legend class="visualmente-oculto">{{ t.seccionExportacion }}</legend>
-          <button class="boton" type="button" @click="exportarSvg">
-            <Icono nombre="descargar" />
-            <span>{{ t.exportarSvg }}</span>
-          </button>
-          <button class="boton" type="button" @click="imprimir('sin-solucion')">
-            <Icono nombre="imprimir" />
-            <span>{{ t.imprimirSinSolucion }}</span>
-          </button>
-          <button class="boton" type="button" @click="imprimir('con-solucion')">
-            <Icono nombre="imprimir" />
-            <span>{{ t.imprimirConSolucion }}</span>
-          </button>
-        </fieldset>
-
+        <h3 class="panel-subtitulo">
+          <span>{{ t.acciones }}</span>
+        </h3>
         <div class="controles-gestion">
-          <div v-if="seleccionable" class="control">
-            <button
-              class="boton"
-              type="button"
-              :aria-label="t.pausar"
-              aria-describedby="tooltip-pausar"
-              @click="pausar"
-            >
-              <Icono nombre="pausa" />
-              <span>{{ t.pausar }}</span>
-            </button>
-            <span id="tooltip-pausar" class="tooltip" role="tooltip">
-              {{ t.tooltipPausar }}
-            </span>
-          </div>
-          <div v-else-if="estado.ciclo === 'pausada'" class="control">
-            <button
-              class="boton"
-              type="button"
-              :aria-label="t.reanudar"
-              aria-describedby="tooltip-reanudar"
-              @click="reanudar"
-            >
-              <Icono nombre="reanudar" />
-              <span>{{ t.reanudar }}</span>
-            </button>
-            <span id="tooltip-reanudar" class="tooltip" role="tooltip">
-              {{ t.tooltipReanudar }}
-            </span>
-          </div>
           <div class="control">
             <button
               class="boton"
@@ -1436,89 +1854,32 @@ export default defineComponent({
           </div>
         </div>
 
-        <fieldset class="controles-ayuda">
-          <legend class="visualmente-oculto">{{ t.ayudas }}</legend>
-          <div class="control">
-            <button
-              class="boton"
-              type="button"
-              :aria-label="t.pista"
-              aria-describedby="tooltip-pista"
-              :disabled="!seleccionable || pistasRestantes === 0"
-              @click="pedirPista"
-            >
-              <span>{{ t.pista }}</span>
-              <span class="contador">{{ pistasTexto }}</span>
+        <fieldset class="controles-exportacion">
+          <legend class="panel-subtitulo">{{ t.seccionExportacion }}</legend>
+          <div class="grupo-botones">
+            <button class="boton" type="button" @click="exportarSvg">
+              <Icono nombre="descargar" />
+              <span>{{ t.exportarSvg }}</span>
             </button>
-            <span id="tooltip-pista" class="tooltip" role="tooltip">
-              {{ t.tooltipPista }}
-            </span>
-          </div>
-          <div class="control">
-            <button
-              class="boton"
-              type="button"
-              :aria-label="t.revelar"
-              aria-describedby="tooltip-revelar"
-              :disabled="!seleccionable || !hayPendientes"
-              @click="revelar"
-            >
-              <span>{{ t.revelar }}</span>
+            <button class="boton" type="button" @click="imprimir('sin-solucion')">
+              <Icono nombre="imprimir" />
+              <span>{{ t.imprimirSinSolucion }}</span>
             </button>
-            <span id="tooltip-revelar" class="tooltip" role="tooltip">
-              {{ t.tooltipRevelar }}
-            </span>
-          </div>
-          <div class="control">
-            <button
-              class="boton"
-              type="button"
-              :aria-label="t.solucion"
-              aria-describedby="tooltip-solucion"
-              :disabled="!seleccionable || !hayPendientes"
-              @click="aplicarSolucion"
-            >
-              <span>{{ t.solucion }}</span>
+            <button class="boton" type="button" @click="imprimir('con-solucion')">
+              <Icono nombre="imprimir" />
+              <span>{{ t.imprimirConSolucion }}</span>
             </button>
-            <span id="tooltip-solucion" class="tooltip" role="tooltip">
-              {{ t.tooltipSolucion }}
-            </span>
           </div>
-          <p class="ayuda-ayudas">{{ t.ayudasAyuda }}</p>
         </fieldset>
-        <p v-if="avisoAyuda" class="aviso-ayuda" role="alert">{{ avisoAyuda }}</p>
-      </section>
 
-      <aside class="panel" aria-labelledby="palabras-titulo">
-        <h2 id="palabras-titulo">{{ t.palabras }}</h2>
-        <div class="progreso">
-          <p id="progreso-texto" class="progreso-texto" aria-live="polite">
-            <span class="progreso-cifra">{{ numEncontradas }}</span>
-            {{ progresoResto }}
-          </p>
-          <div
-            class="progreso-pista"
-            role="progressbar"
-            aria-labelledby="progreso-texto"
-            aria-valuemin="0"
-            :aria-valuemax="totalObjetivos"
-            :aria-valuenow="numEncontradas"
-          >
-            <span class="progreso-relleno" :style="{ transform: `scaleX(${proporcion})` }"></span>
-          </div>
-        </div>
-        <ul class="objetivos">
-          <li
-            v-for="objetivo in objetivosConEstado"
-            :key="objetivo.texto"
-            class="objetivo"
-            :class="{ encontrada: objetivo.encontrada }"
-          >
-            <Icono v-if="objetivo.encontrada" nombre="encontrada" />
-            <span class="objetivo-texto">{{ objetivo.texto }}</span>
-            <span v-if="objetivo.encontrada" class="visualmente-oculto"> {{ t.encontrada }}</span>
-          </li>
-        </ul>
+        <details ref="instrucciones" class="instrucciones">
+          <summary>{{ t.instrucciones }}</summary>
+          <ul>
+            <li>{{ t.instruccionesObjetivo }}</li>
+            <li>{{ t.instruccionesTeclado }}</li>
+            <li>{{ t.instruccionesToque }}</li>
+          </ul>
+        </details>
       </aside>
     </div>
     <p id="anuncio" class="visualmente-oculto" aria-live="polite" aria-atomic="true">{{ anuncio }}</p>
@@ -1661,6 +2022,9 @@ export default defineComponent({
     tabindex="-1"
   >
     <div class="celebracion-panel">
+      <div class="confeti" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
       <p class="celebracion-eyebrow">{{ resumenRotulo }}</p>
       <h2 id="celebracion-titulo">{{ resumenTitulo }}</h2>
       <p id="celebracion-texto">{{ resumenTexto }}</p>
@@ -1802,28 +2166,45 @@ export default defineComponent({
 
 <style scoped>
 .partida {
+  position: relative;
+  isolation: isolate;
   margin: 0 auto;
-  max-width: 68rem;
-  padding: clamp(1rem, 3vw, 2rem);
+  max-width: 74rem;
+  padding: clamp(0.75rem, 2.6vw, 1.75rem);
+  color: var(--lexi-texto);
+}
+
+/* Ambiente lento: dos halos que derivan sin mover el contenido (RF-88). */
+.partida::before {
+  content: "";
+  position: absolute;
+  inset: -8% 0 auto;
+  height: 34rem;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      46% 56% at 20% 10%,
+      color-mix(in srgb, var(--lexi-acento) 12%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      38% 48% at 82% 0%,
+      color-mix(in srgb, var(--lexi-encontrada-3) 10%, transparent),
+      transparent 72%
+    );
+  animation: deriva var(--lexi-duracion-ambiente) ease-in-out infinite alternate;
 }
 
 .cabecera {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 1rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--lexi-borde);
-}
-
-.acciones-cabecera {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  max-width: 100%;
+  padding: 0.7rem 0.9rem;
+  background: color-mix(in srgb, var(--lexi-fondo) 82%, transparent);
+  border: 1px solid var(--lexi-borde);
+  border-radius: 1.05rem;
+  backdrop-filter: blur(12px);
 }
 
 /* RNF-25: bajo ampliación extrema la cabecera pasa a dos filas y no desborda. */
@@ -1834,83 +2215,527 @@ export default defineComponent({
   }
 }
 
+/* En anchos intermedios la navegación baja a su propia fila antes de desbordar. */
+@media (max-width: 66rem) {
+  .cabecera {
+    flex-wrap: wrap;
+  }
+
+  .nav-cabecera {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+
+.marca-grupo {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
 .marca {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.6rem;
   min-width: 0;
   margin: 0;
-  font-size: clamp(1.25rem, 4vw, 1.5rem);
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.1;
 }
 
 .marca-logo {
   flex: none;
   width: 2rem;
   height: 2rem;
+  border-radius: 0.55rem;
+  box-shadow: var(--lexi-sombra-suave);
+}
+
+.marca-sufijo {
+  margin: 0;
+  color: var(--lexi-texto-suave);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .logo-fondo {
-  fill: var(--lexi-logo-fondo);
+  fill: var(--lexi-superficie-2);
 }
 
-.logo-celda {
-  fill: var(--lexi-logo-celda);
+.logo-1 {
+  fill: var(--lexi-logo-1);
 }
 
-.logo-acento {
-  fill: var(--lexi-logo-acento);
+.logo-2 {
+  fill: var(--lexi-logo-2);
+}
+
+.logo-3 {
+  fill: var(--lexi-logo-3);
+}
+
+.acciones-cabecera {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.nav-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.nav-enlace {
+  min-height: 2.2rem;
+  padding: 0.3rem 0.55rem;
+  color: var(--lexi-texto-suave);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.nav-enlace:hover {
+  color: var(--lexi-texto);
+  background: var(--lexi-superficie);
+  border-color: var(--lexi-borde);
+}
+
+.nav-enlace-activo {
+  color: var(--lexi-texto);
+  background: var(--lexi-superficie);
+  border-color: var(--lexi-borde);
+}
+
+.chip-modo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.24rem 0.55rem;
+  color: var(--lexi-texto-suave);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--lexi-superficie-2);
+  border: 1px solid var(--lexi-borde);
+  border-radius: 999px;
+}
+
+.chip-modo::before {
+  content: "";
+  width: 0.35rem;
+  height: 0.35rem;
+  background: var(--lexi-acento);
+  border-radius: 50%;
 }
 
 .juego {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(1rem, 3vw, 1.75rem);
-  margin-top: clamp(1rem, 3vw, 1.75rem);
+  gap: clamp(0.9rem, 2.4vw, 1.4rem);
+  margin-top: clamp(0.9rem, 2.4vw, 1.4rem);
 }
 
 @media (min-width: 54rem) {
   .juego {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 19rem);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 21rem);
     align-items: start;
   }
+}
 
-  .panel {
-    position: sticky;
-    top: 1.5rem;
-  }
+/* Columna derecha: tarjetas y grupos apilados con el ritmo del panel. */
+.panel-lateral {
+  display: grid;
+  gap: 0.9rem;
+  align-content: start;
+  min-width: 0;
 }
 
 .zona-tablero {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.banda-categoria {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem 1.4rem;
+  padding: 0.85rem 1rem;
+  background: var(--lexi-superficie);
+  border: 1px solid var(--lexi-borde);
+  border-radius: 1.05rem;
+  box-shadow: var(--lexi-sombra-suave);
+}
+
+.titulo-categoria {
   min-width: 0;
 }
 
 .titulo-categoria h2 {
-  margin: 0;
-  font-size: clamp(1.15rem, 2.5vw, 1.4rem);
-  font-weight: 600;
+  margin: 0.1rem 0 0;
+  font-size: clamp(1.2rem, 2.5vw, 1.5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .titulo-categoria p {
-  max-width: 40rem;
+  max-width: 44rem;
   margin: 0.25rem 0 0;
   color: var(--lexi-texto-suave);
-  font-size: 0.95rem;
+  font-size: 0.88rem;
 }
 
 .titulo-categoria .modo-activo {
+  font-size: 0.8rem;
+}
+
+.indicadores {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.9rem 1.4rem;
+  margin-left: auto;
+}
+
+.indicador {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.indicador-fila {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.indicador-etiqueta {
   color: var(--lexi-texto-suave);
-  font-size: 0.85rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.indicador-valor {
+  font-family: var(--lexi-fuente-letras);
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.banda-pista {
+  display: block;
+  width: 4.5rem;
+  height: 0.2rem;
+  margin-top: 0.15rem;
+  overflow: hidden;
+  background: var(--lexi-superficie-2);
+  border-radius: 999px;
+}
+
+.banda-pista i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--lexi-acento);
+  border-radius: inherit;
+  transform-origin: left center;
+  transition: transform var(--lexi-duracion-progreso) var(--lexi-curva-suave);
+}
+
+.temporizador {
+  margin: 0;
+  color: var(--lexi-texto);
+  font-family: var(--lexi-fuente-letras);
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.temporizador.urgente {
+  color: var(--lexi-peligro);
+}
+
+.tarjeta-tablero {
+  min-width: 0;
+  padding: clamp(0.65rem, 1.8vw, 1rem) clamp(0.65rem, 1.8vw, 1.1rem) 0.8rem;
+  background: var(--lexi-superficie);
+  border: 1px solid var(--lexi-borde);
+  border-radius: 1.25rem;
+  box-shadow: var(--lexi-sombra-suave);
+}
+
+.tablero-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.chip-estado,
+.estado-pausa {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.24rem 0.5rem;
+  color: var(--lexi-texto-suave);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border: 1px solid var(--lexi-borde);
+  border-radius: 999px;
+}
+
+.estado-pausa {
+  color: var(--lexi-provisional);
+  border-color: color-mix(in srgb, var(--lexi-provisional) 45%, var(--lexi-borde));
+}
+
+.marco-tablero {
+  position: relative;
+  width: 100%;
+  max-width: 38rem;
+  margin-inline: auto;
+}
+
+.tablero {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  margin-inline: 0;
+  font-family: var(--lexi-fuente-letras);
+  user-select: none;
+}
+
+/* Velo de pausa sobre la superficie; el estado textual sigue en el chip. */
+.velo-pausa {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--lexi-fondo) 68%, transparent);
+  border-radius: 0.6rem;
+  backdrop-filter: blur(3px);
+}
+
+.tablero:focus-visible {
+  outline: 2px solid var(--lexi-foco);
+  outline-offset: 3px;
+  border-radius: 0.5rem;
+}
+
+.tablero-superficie {
+  fill: var(--lexi-tablero);
+}
+
+.celda-fondo {
+  fill: var(--lexi-celda);
+  stroke: var(--lexi-celda-borde);
+  stroke-width: 0.012;
+}
+
+/* Iluminación local: gradiente radial bajo el cursor y la selección provisional. */
+.brillo-parada {
+  stop-color: var(--lexi-acento);
+  stop-opacity: 0.3;
+}
+
+.brillo-parada-fin {
+  stop-color: var(--lexi-acento);
+  stop-opacity: 0;
+}
+
+.celda-brillo {
+  fill: url(#brillo-celda);
+  animation: respirar var(--lexi-duracion-ambiente) ease-in-out infinite alternate;
+}
+
+.celda {
+  fill: var(--lexi-letra);
+  font-weight: 500;
+  transition: fill var(--lexi-duracion-micro) var(--lexi-curva-suave);
+}
+
+.celda.encontrada {
+  font-weight: 700;
+}
+
+.celda.patron-1 {
+  fill: var(--lexi-encontrada-1);
+}
+
+.celda.patron-2 {
+  fill: var(--lexi-encontrada-2);
+}
+
+.celda.patron-3 {
+  fill: var(--lexi-encontrada-3);
+}
+
+.celda.provisional {
+  fill: var(--lexi-provisional);
+  font-weight: 700;
+}
+
+.tablero:focus .celda.cursor {
+  fill: var(--lexi-foco);
+  font-weight: 700;
+}
+
+/* Encontradas: color y patrón (sólido+puntos, trazo+anillos, puntos+rombos). */
+.trazo-1 {
+  --trazo: var(--lexi-encontrada-1);
+}
+
+.trazo-2 {
+  --trazo: var(--lexi-encontrada-2);
+}
+
+.trazo-3 {
+  --trazo: var(--lexi-encontrada-3);
+}
+
+.trazo-halo {
+  fill: none;
+  stroke: var(--trazo);
+  stroke-width: 0.26;
+  stroke-linecap: round;
+  opacity: 0.08;
+}
+
+.trazo-linea {
+  fill: none;
+  stroke: var(--trazo);
+  stroke-width: 0.045;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.95;
+}
+
+.trazo-1 .trazo-linea {
+  stroke-dasharray: none;
+}
+
+.trazo-2 .trazo-linea {
+  stroke-dasharray: 0.12 0.09;
+}
+
+.trazo-3 .trazo-linea {
+  stroke-dasharray: 0.03 0.11;
+}
+
+.marca-punto {
+  fill: var(--trazo);
+}
+
+.marca-anillo {
+  fill: var(--lexi-tablero);
+  stroke: var(--trazo);
+  stroke-width: 0.03;
+}
+
+.marca-rombo {
+  fill: var(--trazo);
+}
+
+/* Selección provisional: banda ámbar con agarres redondeados. */
+.trazo-provisional {
+  --trazo: var(--lexi-provisional);
+}
+
+.provisional-halo {
+  fill: none;
+  stroke: var(--lexi-provisional);
+  stroke-width: 0.3;
+  stroke-linecap: round;
+  opacity: 0.2;
+}
+
+.trazo-provisional .provisional-linea {
+  fill: none;
+  stroke: var(--lexi-provisional);
+  stroke-width: 0.035;
+  stroke-linecap: round;
+  stroke-dasharray: 0.08 0.09;
+  opacity: 0.92;
+}
+
+.provisional-agarre {
+  fill: var(--lexi-provisional);
+  stroke: var(--lexi-tablero);
+  stroke-width: 0.025;
+}
+
+/* Pista: anillo discontinuo alrededor del inicio, no un cambio de letra. */
+.pista-halo {
+  fill: var(--lexi-acento);
+  opacity: 0.1;
+}
+
+.pista-aro {
+  fill: none;
+  stroke: var(--lexi-acento);
+  stroke-width: 0.035;
+  stroke-dasharray: 0.05 0.07;
+}
+
+/* Cursor de teclado: doble anillo de foco sobre el módulo. */
+.cursor-anillos {
+  opacity: 0;
+  transition: opacity var(--lexi-duracion-micro) ease-out;
+}
+
+.tablero:focus .cursor-anillos {
+  opacity: 1;
+}
+
+.cursor-anillo {
+  fill: none;
+  stroke: var(--lexi-foco);
+  stroke-width: 0.04;
+}
+
+.cursor-anillo-interior {
+  fill: none;
+  stroke: var(--lexi-foco);
+  stroke-width: 0.016;
+  opacity: 0.45;
 }
 
 .instrucciones {
-  margin: 0.5rem 0 0;
+  margin: 0;
   color: var(--lexi-texto-suave);
-  font-size: 0.9rem;
+  font-size: 0.86rem;
 }
 
 .instrucciones summary {
@@ -1923,6 +2748,7 @@ export default defineComponent({
 .instrucciones summary:focus-visible {
   outline: 2px solid var(--lexi-foco);
   outline-offset: 2px;
+  border-radius: 0.25rem;
 }
 
 .instrucciones ul {
@@ -1930,103 +2756,96 @@ export default defineComponent({
   gap: 0.2rem;
   margin: 0.35rem 0 0;
   padding-left: 1.1rem;
-  line-height: 1.35;
-}
-
-.tablero {
-  display: block;
-  width: 100%;
-  max-width: 34rem;
-  height: auto;
-  background: var(--lexi-superficie);
-  border: 1px solid var(--lexi-borde);
-  border-radius: 0.5rem;
-  font-family: var(--lexi-fuente-letras);
-  user-select: none;
-}
-
-.tablero:focus-visible {
-  outline: 2px solid var(--lexi-foco);
-  outline-offset: 2px;
-}
-
-.celda {
-  fill: var(--lexi-letra);
-  transition: fill var(--lexi-duracion-micro) var(--lexi-curva-suave);
-}
-
-.celda.encontrada {
-  fill: var(--lexi-encontrada-1);
-  font-weight: 700;
-  /* RNF-18: subrayado sólido además del color. */
-  text-decoration: underline;
-  text-decoration-thickness: 0.08em;
-}
-
-.celda.pista {
-  /* RNF-18: la pista usa subrayado punteado, distinto del encontrado. */
-  text-decoration: underline dotted;
-  text-decoration-thickness: 0.08em;
-}
-
-.celda.provisional {
-  fill: var(--lexi-provisional);
-  font-weight: 700;
-  /* RNF-18: doble subrayado, distinto del encontrado y del cursor. */
-  text-decoration: underline double;
-  text-decoration-thickness: 0.08em;
-}
-
-.tablero:focus .celda.cursor {
-  fill: var(--lexi-foco);
-  /* RNF-18: el cursor se distingue por contorno discontinuo, no solo por color. */
-  stroke: var(--lexi-foco);
-  stroke-width: 0.05;
-  stroke-dasharray: 0.12 0.08;
-  paint-order: stroke;
+  line-height: 1.4;
 }
 
 .controles {
   display: flex;
 }
 
-.controles-gestion,
-.controles-ayuda,
-.controles-exportacion {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
+.controles-gestion {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
 }
 
-.controles-ayuda,
+.controles-gestion :where(.control, .boton) {
+  width: 100%;
+}
+
+.grupo-botones {
+  display: grid;
+  gap: 0.4rem;
+}
+
 .controles-exportacion {
   min-width: 0;
   margin: 0;
-  padding-top: 0.25rem;
+  padding: 0;
   border: 0;
-  border-top: 1px solid var(--lexi-borde);
+}
+
+.controles-exportacion legend {
+  width: 100%;
 }
 
 .contador {
   color: var(--lexi-texto-suave);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
 }
 
-.ayuda-ayudas {
-  flex-basis: 100%;
-  margin: 0;
+.panel-ayudas {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.ayudas-contador {
   color: var(--lexi-texto-suave);
-  font-size: 0.8rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.ayudas-filas {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.ayuda-fila {
+  display: flex;
+  width: 100%;
+}
+
+.ayuda-boton {
+  width: 100%;
+  justify-content: space-between;
+  min-height: 2.4rem;
+  text-align: left;
+}
+
+.ayuda-coste {
+  color: var(--lexi-provisional);
+  font-family: var(--lexi-fuente-letras);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ayuda-pista-activa {
+  margin: 0;
+  padding-top: 0.5rem;
+  color: var(--lexi-texto-suave);
+  font-size: 0.76rem;
+  line-height: 1.4;
+  border-top: 1px dashed var(--lexi-borde);
 }
 
 .aviso-ayuda {
   margin: 0;
-  padding: 0.4rem 0.6rem;
-  color: var(--lexi-encontrada-3);
-  font-size: 0.9rem;
-  border: 1px solid var(--lexi-encontrada-3);
-  border-radius: 0.375rem;
+  padding: 0.45rem 0.65rem;
+  color: var(--lexi-peligro);
+  font-size: 0.88rem;
+  border: 1px solid color-mix(in srgb, var(--lexi-peligro) 55%, var(--lexi-borde));
+  border-radius: 0.55rem;
 }
 
 .aviso-datos {
@@ -2037,35 +2856,10 @@ export default defineComponent({
   margin: 0.75rem 0 0;
   padding: 0.5rem 0.75rem;
   color: var(--lexi-texto);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   background: var(--lexi-superficie);
-  border: 1px solid var(--lexi-encontrada-2);
-  border-radius: 0.5rem;
-}
-
-.boton-en-linea {
-  min-height: 1.5rem;
-  padding: 0.2rem 0.5rem;
-  font-size: 0.85rem;
-}
-
-.temporizador {
-  margin: 0.25rem 0 0;
-  color: var(--lexi-texto);
-  font-family: var(--lexi-fuente-letras);
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.temporizador.urgente {
-  color: var(--lexi-encontrada-3);
-}
-
-.estado-pausa {
-  margin: 0.25rem 0 0;
-  color: var(--lexi-texto-suave);
-  font-size: 0.9rem;
-  font-weight: 600;
+  border: 1px solid color-mix(in srgb, var(--lexi-encontrada-2) 55%, var(--lexi-borde));
+  border-radius: 0.65rem;
 }
 
 .control {
@@ -2075,7 +2869,7 @@ export default defineComponent({
 
 .controles .control {
   width: 100%;
-  max-width: 34rem;
+  max-width: 38rem;
 }
 
 .boton-ancho {
@@ -2084,31 +2878,55 @@ export default defineComponent({
 
 .panel {
   min-width: 0;
-  padding: 1rem 1.125rem 1.25rem;
+  padding: 0.95rem 1.05rem 1.15rem;
   background: var(--lexi-superficie);
   border: 1px solid var(--lexi-borde);
-  border-radius: 0.75rem;
+  border-radius: 1.1rem;
+  box-shadow: var(--lexi-sombra-suave);
+}
+
+.panel-cabecera {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.35rem;
 }
 
 .panel h2 {
-  margin: 0 0 0.75rem;
-  color: var(--lexi-texto-suave);
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  margin: 0;
+  color: var(--lexi-texto);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+
+.panel-cuenta {
+  color: var(--lexi-texto);
+  font-family: var(--lexi-fuente-letras);
+  font-size: 1.3rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.panel-cuenta small {
+  color: var(--lexi-texto-suave);
+  font-size: 0.7rem;
+  font-weight: 500;
 }
 
 .progreso {
   display: grid;
-  gap: 0.4rem;
-  margin-bottom: 1rem;
+  gap: 0.35rem;
+  margin-bottom: 0.9rem;
 }
 
 .progreso-texto {
   margin: 0;
   color: var(--lexi-texto-suave);
-  font-size: 0.9rem;
+  font-size: 0.84rem;
 }
 
 .progreso-cifra {
@@ -2120,24 +2938,24 @@ export default defineComponent({
 
 .progreso-pista {
   position: relative;
-  height: 0.375rem;
+  height: 0.35rem;
   overflow: hidden;
-  background: var(--lexi-borde);
+  background: var(--lexi-superficie-2);
   border-radius: 999px;
 }
 
 .progreso-relleno {
   position: absolute;
   inset: 0;
-  background: var(--lexi-encontrada-1);
+  background: linear-gradient(90deg, var(--lexi-encontrada-1), var(--lexi-encontrada-2));
   border-radius: inherit;
   transform-origin: left center;
-  transition: transform var(--lexi-duracion-entrada) var(--lexi-curva-suave);
+  transition: transform var(--lexi-duracion-progreso) var(--lexi-curva-suave);
 }
 
 .objetivos {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.2rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2153,36 +2971,102 @@ export default defineComponent({
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  min-height: 1.75rem;
+  min-height: 1.9rem;
+  padding: 0.28rem 0.35rem;
   color: var(--lexi-texto);
   font-family: var(--lexi-fuente-letras);
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   overflow-wrap: anywhere;
+  border-bottom: 1px dashed var(--lexi-borde);
+}
+
+.objetivo:last-child {
+  border-bottom: 0;
 }
 
 .icono {
   flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.2rem;
+  height: 1.2rem;
 }
 
 .objetivo .icono {
   width: 1rem;
   height: 1rem;
-  color: var(--lexi-encontrada-1);
+  color: inherit;
 }
 
 .objetivo.encontrada {
   color: var(--lexi-encontrada-1);
 }
 
-/* El tachado va en el texto: un flex container no propaga la decoración a sus ítems. */
-.objetivo.encontrada .objetivo-texto {
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
+.objetivo.patron-2 {
+  color: var(--lexi-encontrada-2);
+}
+
+.objetivo.patron-3 {
+  color: var(--lexi-encontrada-3);
+}
+
+.patron-svg {
+  flex: none;
+  width: 1.9rem;
+  height: 0.7rem;
+}
+
+.objetivo-meta {
+  margin-left: auto;
+  color: var(--lexi-provisional);
+  font-family: var(--lexi-fuente-letras);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.panel-subtitulo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.85rem 0 0.4rem;
+  padding-top: 0.6rem;
+  color: var(--lexi-texto-suave);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border-top: 1px dashed var(--lexi-borde);
+}
+
+.panel-subtitulo-cuenta {
+  color: var(--lexi-texto);
+  font-family: var(--lexi-fuente-letras);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.objetivos-pendientes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+}
+
+.objetivos-pendientes .objetivo {
+  min-height: 1.7rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px dashed var(--lexi-borde);
+  border-radius: 0.45rem;
+}
+
+.objetivo-longitud {
+  margin-left: auto;
+  color: var(--lexi-texto-suave);
+  font-family: var(--lexi-fuente-letras);
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .boton {
@@ -2194,30 +3078,32 @@ export default defineComponent({
   padding: 0.45rem 0.9rem;
   color: var(--lexi-texto);
   font: inherit;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   font-weight: 500;
-  background: transparent;
+  background: var(--lexi-superficie);
   border: 1px solid var(--lexi-borde);
-  border-radius: 0.5rem;
+  border-radius: 0.6rem;
   cursor: pointer;
   transition:
     border-color var(--lexi-duracion-micro) ease-out,
     background-color var(--lexi-duracion-micro) ease-out,
-    color var(--lexi-duracion-micro) ease-out;
-}
-
-.boton:hover {
-  border-color: var(--lexi-foco);
+    color var(--lexi-duracion-micro) ease-out,
+    transform var(--lexi-duracion-micro) var(--lexi-curva-suave);
 }
 
 .boton:focus-visible {
   outline: 2px solid var(--lexi-foco);
   outline-offset: 2px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--lexi-foco) 18%, transparent);
 }
 
 .boton:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed;
+}
+
+.boton:hover:not(:disabled) {
+  border-color: var(--lexi-borde-fuerte);
 }
 
 .boton-icono {
@@ -2226,44 +3112,116 @@ export default defineComponent({
 }
 
 .boton-primario {
-  color: var(--lexi-fondo);
-  background: var(--lexi-foco);
-  border-color: var(--lexi-foco);
+  color: var(--lexi-acento-tinta);
+  background: var(--lexi-acento);
+  border-color: var(--lexi-acento);
 }
 
-.boton-primario:hover {
-  color: var(--lexi-fondo);
-  background: var(--lexi-texto);
-  border-color: var(--lexi-texto);
+.boton-primario:hover:not(:disabled) {
+  color: var(--lexi-acento-tinta);
+  background: var(--lexi-acento);
+  border-color: var(--lexi-acento);
+  box-shadow: var(--lexi-sombra-suave);
+  transform: translateY(-1px);
 }
 
+.boton-en-linea {
+  min-height: 1.5rem;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.82rem;
+}
+
+/*
+ * Tooltips anclados al control y limitados al viewport (D-03): centrados bajo
+ * el control, con ancho máximo y sin `right: 0`. En pantallas estrechas pasan a
+ * una pieza fija con márgenes laterales para que ningún contenedor los recorte.
+ */
 .tooltip {
   position: absolute;
   top: calc(100% + 0.5rem);
-  right: 0;
-  z-index: 10;
+  left: 50%;
+  z-index: 20;
   width: max-content;
-  max-width: min(16rem, calc(100vw - 2rem));
-  padding: 0.4rem 0.6rem;
+  max-width: min(17.5rem, calc(100vw - 1.5rem));
+  padding: 0.45rem 0.65rem;
   color: var(--lexi-texto);
-  font-size: 0.8rem;
-  line-height: 1.3;
-  background: var(--lexi-fondo);
-  border: 1px solid var(--lexi-borde);
-  border-radius: 0.375rem;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  background: var(--lexi-superficie);
+  border: 1px solid var(--lexi-borde-fuerte);
+  border-radius: 0.5rem;
+  box-shadow: var(--lexi-sombra-suave);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+  transform: translate(-50%, 0.25rem);
   transition:
     opacity var(--lexi-duracion-micro) ease-out,
+    transform var(--lexi-duracion-micro) var(--lexi-curva-suave),
     visibility 0s linear var(--lexi-duracion-micro);
+}
+
+/* En la cabecera los controles viven al borde derecho: anclar a la derecha evita
+   que el tooltip centrado rebose el viewport en anchos intermedios. */
+.acciones-cabecera .tooltip {
+  left: auto;
+  right: 0.25rem;
+  transform: translate(0, 0.25rem);
 }
 
 .control:hover .tooltip,
 .control:focus-within .tooltip {
   opacity: 1;
   visibility: visible;
+  transform: translate(-50%, 0);
   transition-delay: 0s;
+}
+
+.acciones-cabecera .control:hover .tooltip,
+.acciones-cabecera .control:focus-within .tooltip {
+  transform: translate(0, 0);
+}
+
+@media (max-width: 30rem) {
+  /* Quita el backdrop-filter: crea bloque contenedor y rompería el anclaje fijo. */
+  .cabecera {
+    flex-wrap: wrap;
+    backdrop-filter: none;
+  }
+
+  .marca-sufijo {
+    display: none;
+  }
+
+  .acciones-cabecera {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+
+  .tooltip {
+    position: fixed;
+    top: auto;
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: 0.75rem;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+
+  .acciones-cabecera .tooltip {
+    left: 0.75rem;
+    right: 0.75rem;
+    transform: none;
+  }
+
+  .control:hover .tooltip,
+  .control:focus-within .tooltip,
+  .acciones-cabecera .control:hover .tooltip,
+  .acciones-cabecera .control:focus-within .tooltip {
+    transform: none;
+  }
 }
 
 .configuracion {
@@ -2275,6 +3233,7 @@ export default defineComponent({
   padding: 1rem;
   overflow-y: auto;
   background: color-mix(in srgb, var(--lexi-fondo) 84%, transparent);
+  backdrop-filter: blur(3px);
 }
 
 .configuracion-panel {
@@ -2285,7 +3244,8 @@ export default defineComponent({
   overflow-y: auto;
   background: var(--lexi-superficie);
   border: 1px solid var(--lexi-borde);
-  border-radius: 0.75rem;
+  border-radius: 1.1rem;
+  box-shadow: var(--lexi-sombra);
 }
 
 .configuracion-cabecera {
@@ -2308,7 +3268,7 @@ export default defineComponent({
   margin: 0 0 0.9rem;
   padding: 0.65rem 0.9rem 0.85rem;
   border: 1px solid var(--lexi-borde);
-  border-radius: 0.5rem;
+  border-radius: 0.65rem;
 }
 
 .grupo legend {
@@ -2354,7 +3314,7 @@ export default defineComponent({
   font-size: 0.9rem;
   background: var(--lexi-fondo);
   border: 1px solid var(--lexi-borde);
-  border-radius: 0.375rem;
+  border-radius: 0.45rem;
 }
 
 /* RNF-20: casillas y botones de opción con objetivo táctil de 24×24 CSS px. */
@@ -2383,9 +3343,9 @@ export default defineComponent({
 .mensaje-error {
   margin: 0 0 0.9rem;
   padding: 0.6rem 0.75rem;
-  background: var(--lexi-fondo);
-  border: 1px solid var(--lexi-encontrada-3);
-  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--lexi-peligro) 8%, var(--lexi-superficie));
+  border: 1px solid color-mix(in srgb, var(--lexi-peligro) 60%, var(--lexi-borde));
+  border-radius: 0.6rem;
 }
 
 .mensaje-error-titulo {
@@ -2418,17 +3378,22 @@ export default defineComponent({
   display: grid;
   place-items: center;
   padding: 1rem;
-  background: color-mix(in srgb, var(--lexi-fondo) 84%, transparent);
+  background: color-mix(in srgb, var(--lexi-fondo) 82%, transparent);
+  backdrop-filter: blur(4px);
 }
 
 .celebracion-panel {
+  position: relative;
+  isolation: isolate;
   width: 100%;
-  max-width: 26rem;
+  max-width: 34rem;
   padding: clamp(1.25rem, 4vw, 2rem);
-  background: var(--lexi-superficie);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--lexi-superficie) 96%, transparent);
   border: 1px solid var(--lexi-borde);
-  border-radius: 0.75rem;
-  animation: celebracion-entrada var(--lexi-duracion-entrada) var(--lexi-curva-suave) both;
+  border-radius: 1.4rem;
+  box-shadow: var(--lexi-sombra);
+  animation: aparecer var(--lexi-duracion-celebracion) var(--lexi-curva-suave) both;
 }
 
 .celebracion:focus-visible .celebracion-panel {
@@ -2437,17 +3402,30 @@ export default defineComponent({
 }
 
 .celebracion-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   margin: 0 0 0.25rem;
-  color: var(--lexi-encontrada-1);
-  font-size: 0.75rem;
-  font-weight: 600;
+  color: var(--lexi-acento);
+  font-size: 0.66rem;
+  font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
+.celebracion-eyebrow::before {
+  content: "";
+  width: 0.35rem;
+  height: 0.35rem;
+  background: var(--lexi-acento);
+  border-radius: 50%;
+}
+
 .celebracion h2 {
   margin: 0;
-  font-size: clamp(1.3rem, 5vw, 1.6rem);
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
 }
 
 .celebracion p {
@@ -2458,14 +3436,118 @@ export default defineComponent({
 .celebracion-acciones {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: 0.6rem;
   margin-top: 1.25rem;
 }
 
-@keyframes celebracion-entrada {
+.confeti {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confeti i {
+  position: absolute;
+  display: block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 0.15rem;
+  opacity: 0.5;
+  animation: caer var(--lexi-duracion-celebracion) var(--lexi-curva-suave) both;
+}
+
+.confeti i:nth-child(1) {
+  top: 12%;
+  left: 8%;
+  background: var(--lexi-encontrada-1);
+  transform: rotate(18deg);
+}
+
+.confeti i:nth-child(2) {
+  top: 62%;
+  left: 16%;
+  width: 0.4rem;
+  height: 0.85rem;
+  background: var(--lexi-encontrada-2);
+  transform: rotate(-24deg);
+}
+
+.confeti i:nth-child(3) {
+  top: 26%;
+  left: 26%;
+  background: var(--lexi-provisional);
+  border-radius: 50%;
+}
+
+.confeti i:nth-child(4) {
+  top: 78%;
+  left: 36%;
+  width: 0.75rem;
+  height: 0.3rem;
+  background: var(--lexi-encontrada-3);
+  transform: rotate(34deg);
+}
+
+.confeti i:nth-child(5) {
+  top: 18%;
+  right: 9%;
+  width: 0.7rem;
+  height: 0.7rem;
+  background: var(--lexi-encontrada-3);
+  transform: rotate(45deg);
+}
+
+.confeti i:nth-child(6) {
+  top: 68%;
+  right: 18%;
+  background: var(--lexi-encontrada-1);
+  border-radius: 50%;
+}
+
+.confeti i:nth-child(7) {
+  top: 38%;
+  right: 28%;
+  width: 0.35rem;
+  height: 0.85rem;
+  background: var(--lexi-acento);
+  transform: rotate(12deg);
+}
+
+.confeti i:nth-child(8) {
+  top: 7%;
+  left: 50%;
+  width: 0.4rem;
+  height: 0.4rem;
+  background: var(--lexi-encontrada-2);
+  border-radius: 50%;
+}
+
+@keyframes respirar {
+  from {
+    opacity: 0.55;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes deriva {
+  from {
+    transform: translate3d(-1%, -1%, 0) scale(1);
+  }
+
+  to {
+    transform: translate3d(1%, 1%, 0) scale(1.04);
+  }
+}
+
+@keyframes entrada {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(9px);
   }
 
   to {
@@ -2474,25 +3556,68 @@ export default defineComponent({
   }
 }
 
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes caer {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) rotate(0);
+  }
+
+  to {
+    opacity: 0.5;
+    transform: translateY(12px) rotate(24deg);
+  }
+}
+
+/* Entrada escalonada de los bloques, una sola vez al montar. */
+.anim {
+  animation: entrada var(--lexi-duracion-entrada) var(--lexi-curva-suave) both;
+  animation-delay: calc(var(--i, 0) * 65ms);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .celda,
   .progreso-relleno,
+  .banda-pista i,
+  .cursor-anillos,
   .tooltip {
     transition: none;
   }
 
-  .celebracion-panel {
+  .anim,
+  .celebracion-panel,
+  .confeti i,
+  .partida::before,
+  .celda-brillo {
     animation: none;
   }
 }
 
 .resumen {
   display: grid;
-  gap: 0.2rem;
-  margin: 0.75rem 0 0;
-  padding-left: 1.1rem;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.2rem 0.9rem;
+  margin: 0.85rem 0 0;
+  padding: 0.75rem 0 0;
   color: var(--lexi-texto-suave);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
+  list-style: none;
+  border-top: 1px dashed var(--lexi-borde);
+}
+
+.resumen li {
+  padding: 0.18rem 0;
 }
 
 .progresion-seccion {
@@ -2528,8 +3653,9 @@ export default defineComponent({
 
 .estadisticas div {
   padding: 0.4rem 0.6rem;
+  background: var(--lexi-superficie-2);
   border: 1px solid var(--lexi-borde);
-  border-radius: 0.375rem;
+  border-radius: 0.45rem;
 }
 
 .estadisticas dt {

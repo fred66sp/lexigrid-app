@@ -28,6 +28,7 @@ coverage/
 .impeccable/
 .pi/
 .skills/
+.playwright-cli
 
 # --- Tablero tasks-ai -----------------------------------------------------------
 .tasks-ai/tasks.db

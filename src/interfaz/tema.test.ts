@@ -54,12 +54,14 @@ const PAREJAS: ReadonlyArray<readonly [string, string, string]> = [
   ["texto secundario sobre fondo", "--lexi-texto-suave", "--lexi-fondo"],
   ["texto primario sobre la superficie del panel", "--lexi-texto", "--lexi-superficie"],
   ["texto secundario sobre la superficie del panel", "--lexi-texto-suave", "--lexi-superficie"],
+  ["texto primario sobre la superficie secundaria", "--lexi-texto", "--lexi-superficie-2"],
+  ["letras del tablero sobre su celda", "--lexi-letra", "--lexi-celda"],
   ["letras del tablero sobre su superficie", "--lexi-letra", "--lexi-superficie"],
   ["encontrada 1 sobre la superficie del tablero", "--lexi-encontrada-1", "--lexi-superficie"],
   ["encontrada 2 sobre la superficie del tablero", "--lexi-encontrada-2", "--lexi-superficie"],
   ["encontrada 3 sobre la superficie del tablero", "--lexi-encontrada-3", "--lexi-superficie"],
-  ["encontrada 4 sobre la superficie del tablero", "--lexi-encontrada-4", "--lexi-superficie"],
   ["provisional sobre la superficie del tablero", "--lexi-provisional", "--lexi-superficie"],
+  ["tinta de acento sobre acento", "--lexi-acento-tinta", "--lexi-acento"],
   ["foco sobre fondo", "--lexi-foco", "--lexi-fondo"],
   ["foco sobre superficie", "--lexi-foco", "--lexi-superficie"],
 ];
@@ -92,17 +94,25 @@ describe("contraste WCAG 2.2", () => {
 });
 
 describe("contraste de elementos gráficos (WCAG 2.2, 1.4.11)", () => {
+  const PAREJAS_GRAFICAS: ReadonlyArray<readonly [string, string, string]> = [
+    ["relleno de progreso sobre su pista", "--lexi-encontrada-1", "--lexi-borde"],
+    ["encontrada 1 sobre la celda", "--lexi-encontrada-1", "--lexi-celda"],
+    ["encontrada 2 sobre la celda", "--lexi-encontrada-2", "--lexi-celda"],
+    ["encontrada 3 sobre la celda", "--lexi-encontrada-3", "--lexi-celda"],
+    ["provisional sobre la celda", "--lexi-provisional", "--lexi-celda"],
+    ["borde fuerte de control sobre superficie secundaria", "--lexi-borde-fuerte", "--lexi-superficie-2"],
+  ];
+
   for (const [modo, bloque] of [
     ["claro", temaClaro],
     ["oscuro", temaOscuro],
   ] as const) {
-    it(`${modo}: el relleno de progreso destaca sobre su pista`, () => {
-      const relacion = relacionContraste(
-        tokens(bloque, "--lexi-encontrada-1"),
-        tokens(bloque, "--lexi-borde"),
-      );
-      expect(relacion, `relleno: ${relacion.toFixed(2)}:1`).toBeGreaterThanOrEqual(3);
-    });
+    for (const [descripcion, primerToken, segundoToken] of PAREJAS_GRAFICAS) {
+      it(`${modo}: ${descripcion} alcanza 3:1`, () => {
+        const relacion = relacionContraste(tokens(bloque, primerToken), tokens(bloque, segundoToken));
+        expect(relacion, `${descripcion}: ${relacion.toFixed(2)}:1`).toBeGreaterThanOrEqual(3);
+      });
+    }
   }
 });
 

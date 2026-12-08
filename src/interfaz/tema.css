@@ -6,6 +6,10 @@
  * oscuro y el atributo `data-theme="light|dark"` en <html> lo fuerza. El bloque
  * oscuro aparece dos veces a propósito (media y atributo); la prueba
  * src/interfaz/tema.test.ts comprueba que no divergen.
+ *
+ * Paleta «LEXIGRID Studio»: superficies en capas, tablero y celda propios,
+ * borde fuerte para límites de control y tres tonos de palabra encontrada. Los
+ * valores claros están ajustados para medir AA sobre el color final.
  */
 
 /* Tipografías locales, sin CDN (RF-90). Licencia y fecha: docs/DESIGN.md (RF-48). */
@@ -53,52 +57,72 @@
 :root {
   --lexi-fuente-interfaz: "Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --lexi-fuente-letras: "Inconsolata", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  /* Movimiento: micro para estados (120–200 ms) y entrada breve (RF-88). */
+  /* Movimiento: micro para estados (150 ms), entrada y progreso (220 ms), celebración y ambiente. */
   --lexi-duracion-micro: 150ms;
   --lexi-duracion-entrada: 220ms;
+  --lexi-duracion-progreso: 220ms;
+  --lexi-duracion-celebracion: 900ms;
+  --lexi-duracion-ambiente: 24s;
   --lexi-curva-suave: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Elevación en dos niveles; no dependen del tema. */
+  --lexi-sombra: 0 24px 64px -34px rgba(0, 0, 0, 0.9);
+  --lexi-sombra-suave: 0 14px 34px -24px rgba(0, 0, 0, 0.8);
 }
 
-/* Modo claro: fondos cálidos y acentos verdes. */
+/* Modo claro: papel cálido, superficies blancas y acentos verdes. */
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --lexi-fondo: #fbf7f0;
-  --lexi-superficie: #f2ebdd;
-  --lexi-texto: #1d2b24;
-  --lexi-texto-suave: #4f5d51;
-  --lexi-borde: #d8cdb8;
-  --lexi-foco: #0b6b45;
-  --lexi-letra: #24352c;
-  --lexi-encontrada-1: #1a6b45;
-  --lexi-encontrada-2: #8a5a00;
-  --lexi-encontrada-3: #a63d2f;
-  --lexi-encontrada-4: #5b4b9e;
-  --lexi-provisional: #0f5f8a;
-  --lexi-logo-fondo: #1d2b24;
-  --lexi-logo-celda: #4f5d51;
-  --lexi-logo-acento: #86d9a8;
+  --lexi-fondo: #f8f5ec;
+  --lexi-superficie: #ffffff;
+  --lexi-superficie-2: #e8ebe1;
+  --lexi-tablero: #fbfaf4;
+  --lexi-celda: #f5f2e9;
+  --lexi-celda-borde: #e6e3db;
+  --lexi-texto: #17211c;
+  --lexi-texto-suave: #55645b;
+  --lexi-letra: #25332c;
+  --lexi-borde: #d4d7ca;
+  --lexi-borde-fuerte: #727d72;
+  --lexi-acento: #1e6e57;
+  --lexi-acento-tinta: #ffffff;
+  --lexi-foco: #1e6e57;
+  --lexi-encontrada-1: #1f6f5c;
+  --lexi-encontrada-2: #2f5fa8;
+  --lexi-encontrada-3: #6b4ba8;
+  --lexi-provisional: #8a5a00;
+  --lexi-peligro: #9e2f2f;
+  --lexi-logo-1: #1e6e57;
+  --lexi-logo-2: #2f5fa8;
+  --lexi-logo-3: #6b4ba8;
 }
 
-/* Modo oscuro: fondos azul noche, superficies diferenciadas y acentos turquesa. */
+/* Modo oscuro: superficies azul noche y acentos turquesa. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --lexi-fondo: #0b1320;
-    --lexi-superficie: #131f31;
-    --lexi-texto: #e8eef7;
-    --lexi-texto-suave: #a9b7cc;
-    --lexi-borde: #2a3a52;
-    --lexi-foco: #7dd3fc;
-    --lexi-letra: #dbe6f2;
+    --lexi-superficie: #101c2c;
+    --lexi-superficie-2: #17283a;
+    --lexi-tablero: #0c1725;
+    --lexi-celda: #142234;
+    --lexi-celda-borde: #1f2d3f;
+    --lexi-texto: #e7eef7;
+    --lexi-texto-suave: #9fb1c4;
+    --lexi-letra: #dce6f2;
+    --lexi-borde: #2a3f55;
+    --lexi-borde-fuerte: #607891;
+    --lexi-acento: #5eead4;
+    --lexi-acento-tinta: #06251f;
+    --lexi-foco: #5eead4;
     --lexi-encontrada-1: #5eead4;
-    --lexi-encontrada-2: #fbbf24;
-    --lexi-encontrada-3: #fda4af;
-    --lexi-encontrada-4: #c4b5fd;
-    --lexi-provisional: #bef264;
-    --lexi-logo-fondo: #131f31;
-    --lexi-logo-celda: #33506b;
-    --lexi-logo-acento: #5eead4;
+    --lexi-encontrada-2: #83adfc;
+    --lexi-encontrada-3: #baa2ff;
+    --lexi-provisional: #f4c97a;
+    --lexi-peligro: #ff9b9b;
+    --lexi-logo-1: #5eead4;
+    --lexi-logo-2: #83adfc;
+    --lexi-logo-3: #baa2ff;
   }
 }
 
@@ -106,20 +130,27 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --lexi-fondo: #0b1320;
-  --lexi-superficie: #131f31;
-  --lexi-texto: #e8eef7;
-  --lexi-texto-suave: #a9b7cc;
-  --lexi-borde: #2a3a52;
-  --lexi-foco: #7dd3fc;
-  --lexi-letra: #dbe6f2;
+  --lexi-superficie: #101c2c;
+  --lexi-superficie-2: #17283a;
+  --lexi-tablero: #0c1725;
+  --lexi-celda: #142234;
+  --lexi-celda-borde: #1f2d3f;
+  --lexi-texto: #e7eef7;
+  --lexi-texto-suave: #9fb1c4;
+  --lexi-letra: #dce6f2;
+  --lexi-borde: #2a3f55;
+  --lexi-borde-fuerte: #607891;
+  --lexi-acento: #5eead4;
+  --lexi-acento-tinta: #06251f;
+  --lexi-foco: #5eead4;
   --lexi-encontrada-1: #5eead4;
-  --lexi-encontrada-2: #fbbf24;
-  --lexi-encontrada-3: #fda4af;
-  --lexi-encontrada-4: #c4b5fd;
-  --lexi-provisional: #bef264;
-  --lexi-logo-fondo: #131f31;
-  --lexi-logo-celda: #33506b;
-  --lexi-logo-acento: #5eead4;
+  --lexi-encontrada-2: #83adfc;
+  --lexi-encontrada-3: #baa2ff;
+  --lexi-provisional: #f4c97a;
+  --lexi-peligro: #ff9b9b;
+  --lexi-logo-1: #5eead4;
+  --lexi-logo-2: #83adfc;
+  --lexi-logo-3: #baa2ff;
 }
 
 *,
@@ -133,6 +164,19 @@ body {
   background: var(--lexi-fondo);
   color: var(--lexi-texto);
   font-family: var(--lexi-fuente-interfaz);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--lexi-acento) 28%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--lexi-foco);
+  outline-offset: 3px;
 }
 
 /*
@@ -144,5 +188,8 @@ body {
   :root {
     --lexi-duracion-micro: 0.01ms;
     --lexi-duracion-entrada: 0.01ms;
+    --lexi-duracion-progreso: 0.01ms;
+    --lexi-duracion-celebracion: 0.01ms;
+    --lexi-duracion-ambiente: 0.01ms;
   }
 }

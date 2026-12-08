@@ -16,11 +16,11 @@ Dos atmósferas, una misma marca:
 - **Modo claro:** fondos cálidos, tonos naturales y acentos verdes. Es la
   atmósfera de lectura diurna, cercana al papel.
 
-La marca es una rejilla: el logotipo usa una rejilla de 3×3 celdas con cinco
-celdas resaltadas en forma de «L» de LEXIGRID, leída como una palabra encontrada
-en diagonal. Rejilla y palabra encontrada, sin degradados, sombras ni
-decoración añadida. La tipografía y el color sostienen la jerarquía; no hay
-efectos que compitan con el tablero.
+La marca es una rejilla: el logotipo usa cuatro módulos redondeados de 2×2 —
+dos en acento turquesa/verde, uno azul y uno violeta— leídos como una palabra
+encontrada. Rejilla y palabra encontrada, sin degradados ni decoración añadida.
+La tipografía y el color sostienen la jerarquía; no hay efectos que compitan con
+el tablero.
 
 ## Conmutación de tema
 
@@ -53,25 +53,34 @@ por tema y en `index.html` para que los controles nativos acompañen.
 ## Tokens
 
 Nombre semántico con prefijo `--lexi-`. Los colores están en `tema.css`; ningún
-componente escribe un hexadecimal.
+componente escribe un hexadecimal. La paleta «LEXIGRID Studio» añade capas de
+superficie, tablero y celda propios, un borde fuerte para límites de control y
+tres tonos de palabra encontrada.
 
 | Token | Claro | Oscuro | Uso |
 |---|---|---|---|
-| `--lexi-fondo` | `#fbf7f0` | `#0b1320` | Fondo de página |
-| `--lexi-superficie` | `#f2ebdd` | `#131f31` | Superficie del tablero |
-| `--lexi-texto` | `#1d2b24` | `#e8eef7` | Texto primario (título) |
-| `--lexi-texto-suave` | `#4f5d51` | `#a9b7cc` | Texto secundario (objetivos) |
-| `--lexi-borde` | `#d8cdb8` | `#2a3a52` | Bordes y separadores |
-| `--lexi-foco` | `#0b6b45` | `#7dd3fc` | Anillo de foco y cursor de teclado |
-| `--lexi-letra` | `#24352c` | `#dbe6f2` | Letras del tablero |
-| `--lexi-encontrada-1` | `#1a6b45` | `#5eead4` | Paleta de encontradas, tono 1 (verde/turquesa) |
-| `--lexi-encontrada-2` | `#8a5a00` | `#fbbf24` | Paleta de encontradas, tono 2 (ocre/ámbar) |
-| `--lexi-encontrada-3` | `#a63d2f` | `#fda4af` | Paleta de encontradas, tono 3 (terracota/rosa) |
-| `--lexi-encontrada-4` | `#5b4b9e` | `#c4b5fd` | Paleta de encontradas, tono 4 (violeta) |
-| `--lexi-provisional` | `#0f5f8a` | `#bef264` | Selección provisional en curso |
-| `--lexi-logo-fondo` | `#1d2b24` | `#131f31` | Fondo del logotipo en línea |
-| `--lexi-logo-celda` | `#4f5d51` | `#33506b` | Celdas neutras del logotipo |
-| `--lexi-logo-acento` | `#86d9a8` | `#5eead4` | Celdas resaltadas del logotipo |
+| `--lexi-fondo` | `#f8f5ec` | `#0b1320` | Fondo de página |
+| `--lexi-superficie` | `#ffffff` | `#101c2c` | Tarjetas, panel y diálogos |
+| `--lexi-superficie-2` | `#e8ebe1` | `#17283a` | Superficie hundida: pistas y campos |
+| `--lexi-tablero` | `#fbfaf4` | `#0c1725` | Lienzo del tablero |
+| `--lexi-celda` | `#f5f2e9` | `#142234` | Módulo de cada letra |
+| `--lexi-celda-borde` | `#e6e3db` | `#1f2d3f` | Separación decorativa entre módulos |
+| `--lexi-texto` | `#17211c` | `#e7eef7` | Texto primario |
+| `--lexi-texto-suave` | `#55645b` | `#9fb1c4` | Texto secundario y etiquetas |
+| `--lexi-letra` | `#25332c` | `#dce6f2` | Letras del tablero |
+| `--lexi-borde` | `#d4d7ca` | `#2a3f55` | Bordes decorativos y separadores |
+| `--lexi-borde-fuerte` | `#727d72` | `#607891` | Límite de controles (3:1) |
+| `--lexi-acento` | `#1e6e57` | `#5eead4` | Acento de marca y controles primarios |
+| `--lexi-acento-tinta` | `#ffffff` | `#06251f` | Texto sobre acento |
+| `--lexi-foco` | `#1e6e57` | `#5eead4` | Anillo de foco, cursor y pista |
+| `--lexi-encontrada-1` | `#1f6f5c` | `#5eead4` | Encontradas patrón 1: sólido + puntos |
+| `--lexi-encontrada-2` | `#2f5fa8` | `#83adfc` | Encontradas patrón 2: trazo + anillos |
+| `--lexi-encontrada-3` | `#6b4ba8` | `#baa2ff` | Encontradas patrón 3: puntos + rombos |
+| `--lexi-provisional` | `#8a5a00` | `#f4c97a` | Selección provisional |
+| `--lexi-peligro` | `#9e2f2f` | `#ff9b9b` | Urgencia y errores |
+| `--lexi-logo-1` | `#1e6e57` | `#5eead4` | Módulos principales de la marca |
+| `--lexi-logo-2` | `#2f5fa8` | `#83adfc` | Módulo azul de la marca |
+| `--lexi-logo-3` | `#6b4ba8` | `#baa2ff` | Módulo violeta de la marca |
 
 Tokens compartidos por ambos modos:
 
@@ -79,19 +88,24 @@ Tokens compartidos por ambos modos:
 |---|---|
 | `--lexi-fuente-interfaz` | `"Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` |
 | `--lexi-fuente-letras` | `"Inconsolata", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` |
-| `--lexi-duracion-micro` | `150ms` (estados: resaltado de celdas, hover, tooltips) |
-| `--lexi-duracion-entrada` | `220ms` (progreso y entrada de la celebración) |
+| `--lexi-duracion-micro` | `150ms` (hover, foco, tooltips y cursor) |
+| `--lexi-duracion-entrada` | `220ms` (entrada escalonada de bloques) |
+| `--lexi-duracion-progreso` | `220ms` (barra y contador) |
+| `--lexi-duracion-celebracion` | `900ms` (tarjeta final y confeti) |
+| `--lexi-duracion-ambiente` | `24s` (halos de fondo en alternancia) |
 | `--lexi-curva-suave` | `cubic-bezier(0.22, 1, 0.36, 1)` (llegadas sin rebote) |
+| `--lexi-sombra` | `0 24px 64px -34px rgba(0, 0, 0, 0.9)` |
+| `--lexi-sombra-suave` | `0 14px 34px -24px rgba(0, 0, 0, 0.8)` |
 
-Los tokens de duración viven en `:root` y no dependen del tema. Con
-`prefers-reduced-motion: reduce`, `tema.css` los reduce a `0.01ms`; todo el
-movimiento que los consume termina de inmediato sin usar `!important`.
+Los tokens de duración y elevación viven en `:root` y no dependen del tema. Con
+`prefers-reduced-motion: reduce`, `tema.css` reduce las cinco duraciones a
+`0.01ms`; todo el movimiento que las consume termina de inmediato sin usar
+`!important`.
 
-La paleta de encontradas son cuatro tonos de matiz distinta para distinguir
-palabras vecinas. La vista actual aplica el tono 1 a toda celda encontrada
-porque el estado de dominio todavía no expone a qué palabra pertenece cada
-celda; los tonos 2–4 quedan definidos y verificados para cuando exista esa
-información, sin inventar estado en la interfaz.
+Las encontradas son **tres** tonos con **tres** patrones que rotan en el orden de
+hallazgo: sólido con puntos, trazo discontinuo con anillos y punteado con rombos.
+El color y el patrón se derivan de la colocación real (`estado.encontradas`), no
+de un cuarto token sin uso.
 
 ## Tipografías
 
@@ -120,14 +134,16 @@ externo; el logotipo y el favicon son originales del proyecto.
 ## Logotipo y favicon
 
 - **Logotipo:** SVG en línea dentro del `<h1>` de `src/interfaz/App.vue` (32×32,
-  contenedor redondeado, rejilla de 3×3 y cinco celdas de acento en forma de
-  «L»). Es decorativo (`aria-hidden="true"`) y el nombre accesible del título es
-  el texto «LEXIGRID», que se conserva en el `h1`. Los colores salen de tokens,
-  así que se adapta al tema sin duplicar el recurso.
+  contenedor redondeado y cuatro módulos de 2×2: dos en `--lexi-logo-1`, uno en
+  `--lexi-logo-2` y uno en `--lexi-logo-3`). Es decorativo
+  (`aria-hidden="true"`) y el nombre accesible del título es el texto
+  «LEXIGRID», que se conserva en el `h1`. Los colores salen de tokens, así que
+  se adapta al tema sin duplicar el recurso.
 - **Favicon:** `public/favicon.svg` con la misma geometría y la paleta oscura
   fija, para leerse sobre la barra del navegador en cualquier tema. No hay
   versión raster (RF-18).
-- Sin animación, sin degradados y sin sombras en la marca.
+- Sin animación ni degradados en la marca; la sombra de la pieza viene del
+  token `--lexi-sombra-suave` y no de un valor local.
 
 ## Contraste
 
@@ -138,29 +154,38 @@ relación de contraste) en `src/interfaz/tema.test.ts`. No se usa la excepción 
 3:1 para texto grande, y el indicador de foco —no textual, al que bastaría
 3:1— también supera 4.5:1.
 
-Medición observada (claro / oscuro):
+Medición observada (claro / oscuro), 14 parejas de texto y 6 de elementos
+gráficos medidas por tema en `tema.test.ts`:
 
 | Pareja | Claro | Oscuro |
 |---|---|---|
-| Texto primario sobre fondo | 13.82 | 15.96 |
-| Texto secundario sobre fondo | 6.52 | 9.16 |
-| Texto primario sobre superficie del panel | 12.44 | 14.20 |
-| Texto secundario sobre superficie del panel | 5.87 | 8.15 |
-| Letras sobre superficie del tablero | 10.92 | 13.10 |
-| Encontrada 1 sobre superficie | 5.48 | 11.20 |
-| Encontrada 2 sobre superficie | 5.00 | 9.92 |
-| Encontrada 3 sobre superficie | 5.32 | 8.76 |
-| Encontrada 4 sobre superficie | 6.01 | 8.97 |
-| Provisional sobre superficie | 5.85 | 12.68 |
-| Foco sobre fondo | 6.14 | 11.16 |
-| Foco sobre superficie | 5.53 | 9.93 |
-| Relleno de progreso sobre su pista (gráfico, 3:1) | 4.13 | 7.78 |
+| Texto primario sobre fondo | 15.16 | 15.93 |
+| Texto secundario sobre fondo | 5.73 | 8.47 |
+| Texto primario sobre superficie | 16.53 | 14.68 |
+| Texto secundario sobre superficie | 6.25 | 7.81 |
+| Texto primario sobre superficie-2 | 13.69 | 12.83 |
+| Letras sobre celda | 11.81 | 12.72 |
+| Letras sobre superficie | 13.22 | 13.59 |
+| Encontrada 1 sobre superficie | 6.02 | 11.59 |
+| Encontrada 2 sobre superficie | 6.32 | 7.63 |
+| Encontrada 3 sobre superficie | 6.57 | 7.92 |
+| Provisional sobre superficie | 5.93 | 11.01 |
+| Tinta de acento sobre acento | 6.13 | 10.99 |
+| Foco sobre fondo | 5.63 | 12.58 |
+| Foco sobre superficie | 6.13 | 11.59 |
+| Relleno de progreso sobre su pista (gráfico, 3:1) | 4.12 | 7.32 |
+| Encontrada 1 sobre celda (gráfico, 3:1) | 5.38 | 10.85 |
+| Encontrada 2 sobre celda (gráfico, 3:1) | 5.65 | 7.15 |
+| Encontrada 3 sobre celda (gráfico, 3:1) | 5.87 | 7.42 |
+| Provisional sobre celda (gráfico, 3:1) | 5.29 | 10.31 |
+| Borde fuerte sobre superficie-2 (gráfico, 3:1) | 3.56 | 3.28 |
 
 La superficie del tablero se separa del fondo por tono, no por contraste de
-texto (1.11:1), de forma deliberadamente contenida para no competir con las
-letras. El relleno del progreso usa `--lexi-encontrada-1` sobre una pista
-`--lexi-borde`: supera 3:1 (umbral de elementos gráficos) y la cifra textual
-aporta el mismo dato sin depender del color.
+texto, de forma deliberadamente contenida para no competir con las letras. La
+celda y su borde son decorativos; el borde que delimita controles es
+`--lexi-borde-fuerte`, que supera 3:1 sobre `--lexi-superficie-2` en ambos
+temas. Los ajustes claros documentados en la propuesta (`#22775f → #1e6e57`,
+`#2f5fa8` para texto azul y `#8a5a00` para el ámbar) quedan aplicados.
 
 ## Layout (RF-85, RF-86)
 
@@ -170,28 +195,80 @@ completa, no un panel embebido en contenedores distintos), así que un umbral
 `min-width: 54rem` basta y evita la complejidad de declarar contenedores
 nombrados.
 
-- **Estructura:** `header.cabecera` (logotipo, apariencia, configuración,
-  desafío diario y progresión), `section.zona-tablero` (título y descripción de
-  categoría, tiempo, tablero, nueva partida, gestión pausa/reanudar/reiniciar/
-  abandonar y ayudas) y `aside.panel` (progreso y palabras objetivo). El orden
-  del documento es cabecera → categoría → tablero → controles → panel, que es el
-  orden de lectura y de tabulación en ambas composiciones. Los botones de gestión
-  y ayuda se reparten en filas que envuelven en móvil sin desbordar.
+- **Estructura:** `header.cabecera` (marca, navegación textual «Jugar · Cómo
+  jugar · Estadísticas · Logros», chip de contexto «Clásico · 10×10» con modo y
+  dimensiones reales, apariencia, configuración, desafío diario, progresión,
+  pausa/reanudar y «Nueva partida» como única acción primaria), `section.zona-tablero`
+  (solo banda de categoría e indicadores y tarjeta del tablero) y
+  `aside.panel-lateral` (palabras con progreso, encontradas con patrón y
+  pendientes; ayudas con coste y nota contextual; acciones Reiniciar/Abandonar;
+  exportación e impresión; «Cómo jugar» en un despliegue cerrado al final).
+  «Cómo jugar» de la cabecera abre ese bloque; «Estadísticas» y «Logros» abren el
+  diálogo de progresión; la navegación es real y alcanzable por teclado. El orden
+  del documento es cabecera → banda → tablero → palabras → ayudas → acciones →
+  exportación → cómo jugar, que es el orden de lectura y de tabulación en ambas
+  composiciones. Los grupos compactos del panel se separan con un subtítulo
+  (`panel-subtitulo`: versalitas con línea discontinua) al estilo de la maqueta.
 - **Escritorio (≥ 54rem):** `.juego` usa
-  `grid-template-columns: minmax(0, 1fr) minmax(0, 19rem)`. El tablero es el
-  elemento protagonista (hasta 34rem) y el panel queda a la derecha, con
-  `position: sticky` para acompañar sin competir. La «Nueva partida» ocupa el
-  ancho del tablero bajo él.
+  `grid-template-columns: minmax(0, 1fr) minmax(0, 21rem)`. El tablero es el
+  elemento protagonista (hasta 38rem) y el panel queda a la derecha como columna
+  con sus tarjetas y grupos apilados; la columna acompaña el flujo de la página,
+  sin `sticky`, para que todos sus bloques sean alcanzables cuando supera la
+  altura de la ventana.
 - **Móvil (< 54rem, incluido 320 px):** una sola columna en el mismo orden:
-  categoría, tablero, control y panel. La lista de palabras pasa a rejilla
-  compacta (`repeat(auto-fit, minmax(7.5rem, 1fr))`); el resto de la lista es
-  una columna.
+  banda, tablero, palabras, ayudas, acciones, exportación y cómo jugar. La lista
+  de palabras pasa a rejilla compacta (`repeat(auto-fit, minmax(7.5rem, 1fr))`);
+  el resto de la lista es una columna.
 - **Sin desbordamiento horizontal:** columnas `minmax(0, 1fr)`, `min-width: 0`
   en los hijos de rejilla, tablero `width: 100%` con `max-width`, palabras con
-  `overflow-wrap: anywhere`, relleno de página `clamp(1rem, 3vw, 2rem)` y
-  tooltips limitados a `min(16rem, calc(100vw - 2rem))`. No se usa
+  `overflow-wrap: anywhere`, relleno de página `clamp(0.75rem, 2.6vw, 1.75rem)`
+  y tooltips limitados a `min(17.5rem, calc(100vw - 1.5rem))`. No se usa
   `overflow-x: hidden` como parche: ocultaría el defecto en vez de corregirlo.
   Los botones mantienen 44 px de alto mínimo.
+
+## Tablero modular (D-01, D-04)
+
+El tablero deja de ser una superficie plana y se dibuja como instrumento: una
+superficie redondeada, un módulo redondeado por celda, trazos de selección y una
+línea por palabra encontrada. La geometría nueva vive **debajo** de las letras.
+
+- **Invariante de exportación (RF-80):** las letras siguen siendo elementos
+  `<text class="celda">` en `x = columna + 0.5`, `y = fila + 0.7` según
+  `posicionDeLetra` en `src/interfaz/coordenadas.ts`. Las celdas, líneas, anillos
+  y marcas se añaden en grupos SVG anteriores a las letras; el texto no se mueve
+  ni cambia de tamaño por el rediseño.
+- **Encontradas por color y patrón:** el índice de hallazgo rota tres patrones:
+  `1` línea sólida con puntos en los extremos y
+  `--lexi-encontrada-1`; `2` trazo discontinuo con anillos y
+  `--lexi-encontrada-2`; `3` punteado con rombos y `--lexi-encontrada-3`. El
+  patrón acompaña siempre al color, así que la palabra se distingue sin percibir
+  el matiz. El halo de la línea es contenido (`stroke-width` menor y opacidad
+  baja) para que la letra conserve su contraste sobre el trazo.
+- **Iluminación localizada:** la celda del cursor y la banda de la selección
+  llevan un resplandor sutil (radial en la celda, opacidad en la banda); solo
+  anima propiedades del compositor y con `prefers-reduced-motion` el brillo es
+  estático.
+- **Velo de pausa:** con `ciclo === "pausada"` una capa `aria-hidden="true"` con
+  `color-mix` del fondo y desenfoque cubre la superficie del tablero; acompaña
+  al chip «Partida en pausa» (`role="status"`) y no añade aria al SVG, cuya
+  semántica se conserva.
+- **Provisional:** banda `--lexi-provisional` con `stroke-linecap: round`, dos
+  agarres y trazo discontinuo; desaparece sin rastro al soltar una trayectoria
+  no válida.
+- **Pista:** anillo discontinuo `--lexi-acento` alrededor de la primera letra; no
+  cambia el color de la letra.
+- **Cursor:** doble anillo `--lexi-foco` sobre el módulo activo, visible cuando
+  el tablero tiene el foco; el nombre accesible de la celda añade el estado.
+- **Pausa:** el tablero no declara pausa si el ciclo no es `pausada`; en
+  terminal muestra un chip coherente (Completada/Finalizada), nunca «Partida en
+  pausa» (D-02).
+- **Panel:** cada palabra encontrada repite su color y una muestra del patrón
+  (sólido, discontinuo o punteado) junto a la marca de verificación, el impulso
+  «+100» fijo por hallazgo y el texto oculto para lectores; debajo, el bloque
+  **Pendientes** lista las palabras no encontradas en rejilla de dos columnas
+  con su longitud. La cifra es fija por palabra y no incluye tiempo: el dominio
+  no registra el instante de cada hallazgo y no se inventa estado en la vista;
+  no depende solo del color.
 
 ## Iconografía (RF-87)
 
@@ -203,30 +280,43 @@ icono nunca añade una segunda etiqueta ni foco.
 
 | Nombre | Uso | Geometría |
 |---|---|---|
-| `nueva` | Control de nueva partida | Flecha circular (reinicio) |
+| `nueva` | Nueva partida y reinicio | Flecha circular |
 | `claro` | Selector con tema oscuro activo | Sol (acción: pasar a claro) |
 | `oscuro` | Selector con tema claro activo | Luna (acción: pasar a oscuro) |
 | `encontrada` | Palabra resuelta en el panel | Marca de verificación |
+| `ajustes` | Configuración de partida | Deslizadores |
 | `pausa` | Control de pausa | Dos barras verticales |
 | `reanudar` | Control de reanudación | Triángulo de reproducción |
 | `abandonar` | Control de abandono | Aspa |
 | `progreso` | Acceso al panel de progresión | Barras de un gráfico |
 | `desafio` | Acceso al desafío diario | Calendario |
-| `nueva` | Nueva partida y reinicio | Flecha circular |
+| `descargar` | Exportación del SVG | Flecha hacia una bandeja |
+| `imprimir` | Hoja de impresión | Impresora |
 
 Tamaño: `1.25rem` por defecto; `1rem` en la lista de palabras. El logotipo
 conserva su geometría propia de 32×32 y no forma parte del catálogo funcional.
 
-## Tooltips (RF-88)
+## Tooltips (RF-88, D-03)
 
-Decisión: **tooltips CSS sin JavaScript**. Cada control vive en un contenedor
-`.control` con `position: relative`; el botón referencia con
-`aria-describedby` un `span role="tooltip"` hermano. El tooltip se muestra en
-`:hover` y en `:focus-within` (teclado y foco programático), con transición de
-`opacity` de 150 ms y `pointer-events: none`; con reduce, la transición se
-anula. Su texto **explica** la acción («Cambia la apariencia entre el modo claro
-y el oscuro», «Genera una partida nueva con otras palabras»), no repite el
-nombre accesible.
+Decisión: **tooltips CSS anclados, sin JavaScript** (simplificación del portal
+de la propuesta). Cada control vive en un contenedor `.control` con
+`position: relative`; el botón referencia con `aria-describedby` un
+`span role="tooltip"` hermano. El tooltip se muestra en `:hover` y en
+`:focus-within` (teclado y foco programático), con transición de `opacity` de
+150 ms y `pointer-events: none`; con reduce, la transición se anula. Su texto
+**explica** la acción («Cambia la apariencia entre el modo claro y el oscuro»,
+«Genera una partida nueva con otras palabras»), no repite el nombre accesible.
+
+D-03 · sin recorte: el tooltip se ancla centrado bajo el control
+(`left: 50%` con `transform: translateX(-50%)`), nunca con `right: 0`, y se
+limita a `max-width: min(17.5rem, calc(100vw - 1.5rem))`, que deja 12 px de
+margen lateral a cualquier ancho. Los controles de la cabecera, alineados a la
+derecha, anclan su tooltip al borde derecho para no rebosar el viewport en
+anchos intermedios. Por debajo de 30rem pasa a una pieza `fixed` con
+`left`/`right` de 0.75rem: ningún contenedor con `overflow` lo recorta y el
+viewport estrecho (320/390) no lo corta. No se mide ni se reposiciona con
+JavaScript; si en el futuro el contenido del tooltip crece o necesita voltear
+arriba/abajo, se sustituye por un portal medido tras pintar.
 
 Controles cubiertos: nueva partida, apariencia, configuración, desafío diario,
 progresión, pausa, reanudación, reinicio, abandono y las tres ayudas. Límite
@@ -245,12 +335,15 @@ Dos lecturas del mismo dato, derivadas solo de
   `aria-valuemin=0`, `aria-valuemax=objetivos.length` y
   `aria-valuenow=encontradas.length`. El relleno se pinta con
   `transform: scaleX(proporción)` desde el borde izquierdo: mueve una propiedad
-  del compositor, no `width`, y transita 220 ms.
+  del compositor, no `width`, y transita 220 ms
+  (`--lexi-duracion-progreso`). La banda de categoría repite el mismo dato como
+  cifra y micro-pista.
 
-Colores: relleno `--lexi-encontrada-1` sobre pista `--lexi-borde` (4.13:1 en
-claro, 7.78:1 en oscuro). El tiempo vive junto al título de la categoría (visible
-salvo en Relajado); la puntuación se muestra en el resumen final y en el panel
-de progresión.
+Colores: relleno con gradiente `--lexi-encontrada-1 → --lexi-encontrada-2` sobre
+pista `--lexi-superficie-2`; la pareja de control se mide contra
+`--lexi-borde` (4.12:1 en claro, 7.32:1 en oscuro). El tiempo vive junto a la
+banda de categoría (visible salvo en Relajado); la puntuación se muestra en la
+banda, en el resumen final y en el panel de progresión.
 
 ## Resumen final y celebración (RF-56, RF-88)
 
@@ -262,33 +355,43 @@ alcanzable con Tab y no se bloquea la lectura del tablero.
 
 - Contenido derivado del estado real: rótulo y título según el cierre, palabras
   encontradas sobre el total, tiempo acumulado, puntuación, pistas usadas,
-  palabras reveladas y, si se usó, la solución completa.
+  palabras reveladas y, si se usó, la solución completa. El rótulo declara el
+  estado terminal dentro del resumen, no dentro del tablero.
+- **D-02:** en `completada` y `abandonada` no aparecen «Partida en pausa» ni
+  «Reanudar». La etiqueta de pausa solo existe cuando `ciclo === "pausada"`; en
+  terminal el tablero puede mostrar un chip coherente (Completada/Finalizada),
+  pero nunca la pausa, y las únicas acciones son repetir, revisar o salir.
 - Acciones: **Nueva partida** (regenera con las mismas opciones, limpia la
   selección y devuelve el foco al control estable) y **Ver el tablero** (descarta
   el resumen sin reiniciar y devuelve el foco al tablero).
 - Foco: un watcher sobre «completada» enfoca la sección tras el render; el
   usuario de teclado oye el título y puede actuar sin buscar el control.
-- Movimiento: entrada de 220 ms con `opacity`, `translateY(8px)` y
-  `scale(0.98)` en el panel (compositor). Con reduce: sin animación, estado
-  final directo.
+- Movimiento: `aparecer` de 900 ms (`--lexi-duracion-celebracion`) con
+  `opacity`, `translateY(10px)` y `scale(0.985)`, más confeti geométrico de una
+  sola pasada. Con reduce: sin animación y sin confeti, estado final directo.
 
 ## Movimiento (RF-88)
 
-Tokens: `--lexi-duracion-micro` (150 ms), `--lexi-duracion-entrada` (220 ms) y
-`--lexi-curva-suave`. Inventario y propósito:
+Tokens: `--lexi-duracion-micro` (150 ms), `--lexi-duracion-entrada` (220 ms),
+`--lexi-duracion-progreso` (220 ms), `--lexi-duracion-celebracion` (900 ms),
+`--lexi-duracion-ambiente` (24 s) y `--lexi-curva-suave`. Inventario y propósito:
 
 | Movimiento | Disparador | Propósito | Técnica |
 |---|---|---|---|
+| Entrada de bloques | Montaje de la vista | Ordenar la lectura sin retrasarla | `entrada` 220 ms, escalón 65 ms por bloque, una sola vez |
 | Resaltado de celda (`fill`) | Selección provisional o encontrada | Confirmar que la celda entró en la selección | Transición CSS de `fill`, 150 ms |
-| Relleno de progreso (`transform`) | Cambio de encontradas | Mostrar avance sin saltos | `scaleX`, 220 ms |
-| Hover/foco de controles y tooltips | Puntero o foco | Feedback de que el control responde | Color/opacidad, 150 ms |
-| Entrada de la celebración | Partida completada | Separar el cierre del juego en curso | `opacity`/`transform`, 220 ms |
+| Relleno de progreso (`transform`) | Cambio de encontradas | Mostrar avance sin saltos | `scaleX`, 220 ms (`--lexi-duracion-progreso`) |
+| Hover/foco de controles y tooltips | Puntero o foco | Feedback de que el control responde | Borde, opacidad y desplazamiento de 1 px, 150 ms |
+| Pista | Petición de pista | Señalar el inicio sin depender del color | Anillo discontinuo, entrada de 220 ms estática con reduce |
+| Celebración | Partida completada | Separar el cierre del juego en curso | `aparecer` 900 ms y confeti de una pasada |
+| Ambiente | Siempre, en segundo plano | Profundidad sin mover el contenido | Dos halos radiales, 24 s en alternancia |
 
-Sin bucles, sin animaciones ambientales y sin geometría animada; ninguna
-información depende del movimiento. Con `prefers-reduced-motion: reduce`, los
-tokens de duración caen a `0.01ms` en `tema.css` y `App.vue` declara además
-`transition: none` y `animation: none` para celdas, progreso, tooltips y
-celebración: la versión reducida es estática y sigue siendo legible y operable.
+Sin bucles que distraigan: el ambiente deriva muy despacio y el confeti cae una
+sola vez. Ninguna información depende del movimiento. Con
+`prefers-reduced-motion: reduce`, las cinco duraciones caen a `0.01ms` en
+`tema.css` y `App.vue` declara además `transition: none` y `animation: none`
+para celdas, progreso, tooltips, entrada, celebración, confeti y ambiente: la
+versión reducida es estática y sigue siendo legible y operable.
 
 ## Modo de dificultad y modos
 
@@ -439,6 +542,11 @@ válida se abre una partida nueva con la configuración por defecto.
 - **Penalización:** −25 puntos por pista, −50 por palabra revelada y −100 por la
   solución completa. Las tres quedan en el estado (`ayudas`), en el resumen y en
   el historial; las estadísticas derivan de ese historial.
+- **Presentación:** la tarjeta de ayudas vive en la columna derecha, bajo
+  «Palabras», y muestra el contador de ayudas usadas y el coste de cada acción a
+  la derecha de su fila; con una pista activa una nota contextual anuncia la
+  palabra señalada y su ceñida, y se retira al continuar. El aviso de motivo
+  (`role="alert"`) se muestra junto a la tarjeta cuando una ayuda no procede.
 
 ## Puntuación (RF-62)
 
@@ -591,6 +699,26 @@ Límite declarado: **validación visual pendiente**. No se abrió un navegador
 el contraste es una medición programática, no una inspección del render, y la
 revisión visual en navegador real —incluidos 320 px y reduce on/off— sigue
 siendo necesaria para el cierre.
+
+### Rediseño LEXIGRID Studio (2026-12-08)
+
+- `npm run typecheck`: sin errores.
+- `npm run test`: 426 pruebas en 29 ficheros, todas verdes. Incluye las
+  regresiones D-02 (pausa solo en `pausada`; terminal sin pausa ni reanudar) y
+  D-03 (tooltip anclado con máximo al viewport y sin `right: 0`).
+- `npm run build`: `vue-tsc --noEmit` y Vite sin errores.
+- `npm run lint`: `biome check src` sin errores ni avisos; `biome check .`
+  falla por diagnósticos del artefacto de propuesta `.explanations/…html`, que
+  queda fuera de la propiedad de este encargo.
+- `grep -rnE '#[0-9a-fA-F]{3,8}' src/interfaz/App.vue`: sin resultados.
+- Contraste: 14 parejas textuales y 6 gráficas medidas por tema (40
+  comprobaciones); el mínimo textual observado es 5.63:1 y el gráfico 3.28:1.
+- Tablero: módulos, patrón por palabra, provisional, anillo de pista y doble
+  anillo de cursor se dibujan bajo las letras; `posicionDeLetra` no cambia y la
+  exportación autónoma sigue intacta.
+- Límite: **validación visual pendiente** en navegador real a 320/390/768/1440,
+  ambos temas y reduce on/off. La maqueta de `.explanations/` no se modifica y
+  no es el producto.
 
 ## Exportación, impresión, PWA y build (2026-12-08)
 
