@@ -38,8 +38,9 @@ inmediato: no recarga y no hay JavaScript de tema en la carga inicial. La
 elección se guarda como preferencia en el puerto de persistencia
 (`src/persistencia/`) y se restaura al abrir. Si no hay tema forzado, el icono y
 el nombre accesible reflejan la preferencia del sistema; `matchMedia` se consulta
-con guarda porque jsdom no lo implementa. No hay opción explícita «sistema»: una
-vez elegido un modo, el botón alterna entre claro y oscuro.
+con guarda porque jsdom no lo implementa. El botón de la cabecera alterna entre
+claro y oscuro; el panel de configuración ofrece además «Seguir al sistema», que
+retira el tema forzado.
 Limitación declarada: si el sistema cambia de modo con la página abierta y no hay
 tema forzado, el CSS reacciona pero el icono no se reevalúa hasta recargar.
 
@@ -385,7 +386,8 @@ encontrados.
   primer tono activo; desactivado no se construye ni se reproduce nada. La
   partida no depende del sonido.
 - **Apariencia:** el selector de la cabecera sigue disponible y se integra en el
-  panel de preferencias junto al sonido y el idioma.
+  panel de preferencias junto al sonido y el idioma; allí se elige «Seguir al
+  sistema», «Claro» u «Oscuro».
 - **Persistencia:** las tres preferencias forman un único registro versionado en
   la clave `lexigrid.preferencias`. Al abrir se restauran antes de pintar el
   juego; cada cambio se guarda de forma automática. Con el sonido apagado el
