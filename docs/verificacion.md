@@ -45,7 +45,7 @@ su resultado.
 | GC-08 | Verificado | `App.persistencia.test.ts`, `instantanea.test.ts`, `registro.test.ts` | Recarga real: misma partida (tablero, 2/6, modo); instantánea corrupta: se descarta solo, avisa y el resto de datos sigue operativo (§6.7) |
 | GC-09 | Verificado | Este informe §1 | 409 pruebas, typecheck, lint y build ejecutados (la 409 es la guarda de D-01) |
 | GC-10 | Verificado el build; RF-93 con defecto D-01 | `src/pwa.test.ts`, `netlify.toml`, `dist/` | Build servido sin backend: la app funciona; offline por PWA verificado en servidor estático y **falla** en `vite preview` por D-01 (§6.6) |
-| GC-11 | Verificado (registro abierto) | §5 de este informe | 2 defectos mayores (uno documental, D-04), 3 menores (uno documental, D-05); ninguno crítico conocido |
+| GC-11 | Verificado (registro abierto) | §5 de este informe | 2 defectos mayores (uno documental, D-04), 4 menores (dos documentales, D-05 y D-06); ninguno crítico conocido |
 | GC-12 | Verificado | §7 de este informe | Limitaciones con motivo |
 | GC-13 | **No verificado** | — | Requiere aceptación explícita del PO; fuera de este entorno |
 | GC-14 | Verificado con reservas | §3 y §5 (RF-42, observaciones) | Comparación requisito a requisito sin falta de alcance salvo el matiz de RF-42, que se declara para decisión |
@@ -125,8 +125,9 @@ ejecutó en esta ronda y se detalla en §6.
 No se corrigió ningún defecto durante la ronda de verificación. D-01 se corrigió
 después, el 2026-12-08, y su entrada conserva el registro original seguido de la
 corrección; esa corrección deja sin efecto las menciones de fallo de §2 (GC-10),
-§3 (RF-93) y §8, que se mantienen como registro de la ronda. Ninguno es crítico
-en el sentido de impedir jugar, guardar o exportar con la aplicación cargada.
+§3 (RF-93) y §8, que se mantienen como registro de la ronda. D-06 se registra en
+el cierre documental posterior (tk-11), no en la ronda. Ninguno es crítico en el
+sentido de impedir jugar, guardar o exportar con la aplicación cargada.
 
 ### D-01 (mayor) — CORREGIDO el 2026-12-08 — La PWA no abría sin red cuando el servidor responde `Vary: Origin`
 
@@ -229,6 +230,23 @@ en el sentido de impedir jugar, guardar o exportar con la aplicación cargada.
 - **Observado:** `docs/accesibilidad.md` §8 declara los no probados, pero no
   existe lista de soportados.
 - **Impacto:** RNF-32.
+
+### D-06 (menor, documental) — El código `D-NN` identifica a la vez decisiones abiertas y defectos
+
+- **Esperado:** un identificador `D-NN` con un único significado en la
+  documentación del proyecto.
+- **Observado:** `docs/PRD.md` §18 numera `D-01` a `D-21` como decisiones abiertas
+  de producto y técnica; este informe numera `D-01` a `D-06` como defectos.
+  `docs/DESIGN.md` cita «D-04 (propuesta)» y «D-05 (propuesta)» refiriéndose a las
+  decisiones del PRD, mientras aquí `D-04` es la falta de README y `D-05` la falta
+  de lista de navegadores. El encargo de la entrega documental (tk-11) reproduce
+  el cruce al citar «O-3» para el matiz de RF-42, que en este informe es O-2.
+- **Repro:** comparar `docs/PRD.md` §18, `docs/DESIGN.md` §«Modo de dificultad y
+  modos» y este §5; buscar `D-04` y `D-05` en los tres.
+- **Impacto:** RNF-44 y la lectura de informes; no afecta al producto. Detectado
+  en el cierre documental (tk-11), no en la ronda de verificación; no corregido.
+  Mitigación aplicada en el informe final: cada mención califica el espacio de
+  nombres («decisión D-04 del PRD» o «defecto D-04»).
 
 ### Observaciones (no defectos)
 
