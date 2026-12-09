@@ -81,6 +81,7 @@ tres tonos de palabra encontrada.
 | `--lexi-logo-1` | `#1e6e57` | `#5eead4` | Módulos principales de la marca |
 | `--lexi-logo-2` | `#2f5fa8` | `#83adfc` | Módulo azul de la marca |
 | `--lexi-logo-3` | `#6b4ba8` | `#baa2ff` | Módulo violeta de la marca |
+| `--lexi-luz` | `#1e6e57` | `#5eead4` | Luz ambiental que sigue al puntero |
 
 Tokens compartidos por ambos modos:
 
@@ -91,6 +92,8 @@ Tokens compartidos por ambos modos:
 | `--lexi-duracion-micro` | `150ms` (hover, foco, tooltips y cursor) |
 | `--lexi-duracion-entrada` | `220ms` (entrada escalonada de bloques) |
 | `--lexi-duracion-progreso` | `220ms` (barra y contador) |
+| `--lexi-duracion-panel` | `320ms` (apertura de diálogos y luz de cursor) |
+| `--lexi-duracion-palabra` | `480ms` (confirmación del trazo encontrado) |
 | `--lexi-duracion-celebracion` | `900ms` (tarjeta final y confeti) |
 | `--lexi-duracion-ambiente` | `24s` (halos de fondo en alternancia) |
 | `--lexi-curva-suave` | `cubic-bezier(0.22, 1, 0.36, 1)` (llegadas sin rebote) |
@@ -98,8 +101,8 @@ Tokens compartidos por ambos modos:
 | `--lexi-sombra-suave` | `0 14px 34px -24px rgba(0, 0, 0, 0.8)` |
 
 Los tokens de duración y elevación viven en `:root` y no dependen del tema. Con
-`prefers-reduced-motion: reduce`, `tema.css` reduce las cinco duraciones a
-`0.01ms`; todo el movimiento que las consume termina de inmediato sin usar
+`prefers-reduced-motion: reduce`, `tema.css` reduce los siete tokens de duración
+a `0.01ms`; todo el movimiento que los consume termina de inmediato sin usar
 `!important`.
 
 Las encontradas son **tres** tonos con **tres** patrones que rotan en el orden de
@@ -248,6 +251,10 @@ línea por palabra encontrada. La geometría nueva vive **debajo** de las letras
   llevan un resplandor sutil (radial en la celda, opacidad en la banda); solo
   anima propiedades del compositor y con `prefers-reduced-motion` el brillo es
   estático.
+- **Confirmación:** al cerrar una palabra el trazo entra en 480 ms
+  (`--lexi-duracion-palabra`) y su halo se abre una vez hasta el trazo final. La
+  animación actúa sobre líneas y marcas; el texto de cada celda no cambia ni
+  añade información de palabras no halladas.
 - **Velo de pausa:** con `ciclo === "pausada"` una capa `aria-hidden="true"` con
   `color-mix` del fondo y desenfoque cubre la superficie del tablero; acompaña
   al chip «Partida en pausa» (`role="status"`) y no añade aria al SVG, cuya
@@ -373,7 +380,8 @@ alcanzable con Tab y no se bloquea la lectura del tablero.
 ## Movimiento (RF-88)
 
 Tokens: `--lexi-duracion-micro` (150 ms), `--lexi-duracion-entrada` (220 ms),
-`--lexi-duracion-progreso` (220 ms), `--lexi-duracion-celebracion` (900 ms),
+`--lexi-duracion-progreso` (220 ms), `--lexi-duracion-panel` (320 ms),
+`--lexi-duracion-palabra` (480 ms), `--lexi-duracion-celebracion` (900 ms),
 `--lexi-duracion-ambiente` (24 s) y `--lexi-curva-suave`. Inventario y propósito:
 
 | Movimiento | Disparador | Propósito | Técnica |
@@ -381,17 +389,39 @@ Tokens: `--lexi-duracion-micro` (150 ms), `--lexi-duracion-entrada` (220 ms),
 | Entrada de bloques | Montaje de la vista | Ordenar la lectura sin retrasarla | `entrada` 220 ms, escalón 65 ms por bloque, una sola vez |
 | Resaltado de celda (`fill`) | Selección provisional o encontrada | Confirmar que la celda entró en la selección | Transición CSS de `fill`, 150 ms |
 | Relleno de progreso (`transform`) | Cambio de encontradas | Mostrar avance sin saltos | `scaleX`, 220 ms (`--lexi-duracion-progreso`) |
-| Hover/foco de controles y tooltips | Puntero o foco | Feedback de que el control responde | Borde, opacidad y desplazamiento de 1 px, 150 ms |
+| Hover/presión de controles y tooltips | Puntero o foco | Feedback de que el control responde | Elevación de 1 px, `scale(0.985)` y sombra, 150 ms |
 | Pista | Petición de pista | Señalar el inicio sin depender del color | Anillo discontinuo, entrada de 220 ms estática con reduce |
+| Confirmación de palabra | Hallazgo nuevo | Celebrar el acierto sin delatar la palabra | Trazo entra en 480 ms y el halo se abre una vez |
+| Selección provisional | Arrastre o toques | Hacer fluida la banda mientras se recorre | Aparición de 150 ms y halo que late suave |
+| Apertura de diálogo | Configuración o progresión | Separar la tarea modal del tablero | `abrir-panel` 320 ms con desenfoque inicial |
 | Celebración | Partida completada | Separar el cierre del juego en curso | `aparecer` 900 ms y confeti de una pasada |
-| Ambiente | Siempre, en segundo plano | Profundidad sin mover el contenido | Dos halos radiales, 24 s en alternancia |
+| Ambiente | Siempre, en segundo plano | Profundidad sin mover el contenido | Tres halos, grano y destellos ocasionales de 24 s |
 
-Sin bucles que distraigan: el ambiente deriva muy despacio y el confeti cae una
-sola vez. Ninguna información depende del movimiento. Con
-`prefers-reduced-motion: reduce`, las cinco duraciones caen a `0.01ms` en
-`tema.css` y `App.vue` declara además `transition: none` y `animation: none`
-para celdas, progreso, tooltips, entrada, celebración, confeti y ambiente: la
-versión reducida es estática y sigue siendo legible y operable.
+Sin bucles que distraigan: el ambiente deriva muy despacio, el destello del chip
+ocurre una vez por ciclo y el confeti cae una sola vez. Ninguna información
+depende del movimiento. Con `prefers-reduced-motion: reduce`, los siete tokens
+de duración caen a `0.01ms` en `tema.css` y `App.vue` declara además
+`transition: none` y `animation: none` para celdas, progreso, tooltips, entrada,
+celebración, confeti, trazos, ambiente y diálogos, oculta la luz de cursor y
+apaga el destello: la versión reducida es estática y sigue siendo legible y
+operable.
+
+### Ambiente y luz de cursor
+
+El ambiente se resuelve solo con CSS: `.partida::before` pinta tres halos
+radiales con los tokens de marca (`--lexi-acento`, `--lexi-logo-2`,
+`--lexi-logo-3`) al 8–11 % y deriva con `--lexi-duracion-ambiente`; `.grano`
+superpone un SVG inline de `feTurbulence` en escala de grises (`data:` URI, sin
+recurso externo) al 7 % bajo el contenido. Las superficies destacadas reciben una
+esquina iluminada `conic-gradient` al 8 %, solo en `background-image`.
+
+La luz de cursor es una capa fija `pointer-events: none` y `aria-hidden` bajo el
+contenido, con un radial de `--lexi-luz` al 14 % posicionado por `--luz-x` y
+`--luz-y`. Un único `pointermove` pasivo a nivel de documento guarda las
+coordenadas y escribe ambas variables una vez por `requestAnimationFrame`; no
+hay bucle propio. No se activa con `(pointer: coarse)` ni con movimiento
+reducido, se oculta por CSS en ambos casos y no toca letras, contraste, geometría
+SVG ni eventos de puntero.
 
 ## Modo de dificultad y modos
 
@@ -719,6 +749,28 @@ siendo necesaria para el cierre.
 - Límite: **validación visual pendiente** en navegador real a 320/390/768/1440,
   ambos temas y reduce on/off. La maqueta de `.explanations/` no se modifica y
   no es el producto.
+
+### Refinamiento visual (2026-12-09)
+
+- `npm run test`: 433 pruebas en 29 ficheros, todas verdes. Incluye
+  `tema.test.ts` sin divergencia entre el bloque oscuro de la media query y el
+  del atributo, y las 40 comprobaciones de contraste sin cambios.
+- `npm run lint`: `biome check .` sin diagnósticos.
+- `npm run typecheck`: `vue-tsc --noEmit` sin errores.
+- `npm run build`: Vite correcto (CSS 32.85 kB, JS 197.12 kB).
+- `grep -nE '#[0-9a-fA-F]{3,8}\b' src/interfaz/App.vue`: sin resultados; los
+  colores nuevos viven en `tema.css` (`--lexi-luz` en los tres bloques).
+- Movimiento: micro 150 ms, paneles 320 ms, palabra 480 ms, celebración 900 ms,
+  ambiente 24 s; con reduce los siete tokens caen a `0.01ms` y `App.vue` apaga
+  animaciones y oculta la luz de cursor.
+- Luz de cursor: capa `pointer-events: none` bajo el contenido, una escucha
+  pasiva y una escritura por frame; sin bucle propio, inactiva en
+  `(pointer: coarse)` y con movimiento reducido.
+- Tablero: la confirmación anima trazo y halo; `posicionDeLetra` y el `<text>`
+  de cada celda no cambian, y la exportación autónoma sigue intacta.
+- Límite: **validación visual pendiente** en navegador real; no se abrió
+  navegador en este corte y la inspección de 320/390/768/1440, ambos temas y
+  reduce on/off queda para el orquestador.
 
 ## Exportación, impresión, PWA y build (2026-12-08)
 

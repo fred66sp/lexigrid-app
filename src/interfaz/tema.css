@@ -57,10 +57,16 @@
 :root {
   --lexi-fuente-interfaz: "Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --lexi-fuente-letras: "Inconsolata", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  /* Movimiento: micro para estados (150 ms), entrada y progreso (220 ms), celebración y ambiente. */
+  /*
+   * Movimiento: micro para estados (150 ms), entrada y progreso (220 ms),
+   * apertura de paneles (320 ms), confirmación de palabra (480 ms),
+   * celebración y ambiente.
+   */
   --lexi-duracion-micro: 150ms;
   --lexi-duracion-entrada: 220ms;
   --lexi-duracion-progreso: 220ms;
+  --lexi-duracion-panel: 320ms;
+  --lexi-duracion-palabra: 480ms;
   --lexi-duracion-celebracion: 900ms;
   --lexi-duracion-ambiente: 24s;
   --lexi-curva-suave: cubic-bezier(0.22, 1, 0.36, 1);
@@ -95,6 +101,7 @@
   --lexi-logo-1: #1e6e57;
   --lexi-logo-2: #2f5fa8;
   --lexi-logo-3: #6b4ba8;
+  --lexi-luz: #1e6e57;
 }
 
 /* Modo oscuro: superficies azul noche y acentos turquesa. */
@@ -123,6 +130,7 @@
     --lexi-logo-1: #5eead4;
     --lexi-logo-2: #83adfc;
     --lexi-logo-3: #baa2ff;
+    --lexi-luz: #5eead4;
   }
 }
 
@@ -151,6 +159,7 @@
   --lexi-logo-1: #5eead4;
   --lexi-logo-2: #83adfc;
   --lexi-logo-3: #baa2ff;
+  --lexi-luz: #5eead4;
 }
 
 *,
@@ -189,6 +198,8 @@ body {
     --lexi-duracion-micro: 0.01ms;
     --lexi-duracion-entrada: 0.01ms;
     --lexi-duracion-progreso: 0.01ms;
+    --lexi-duracion-panel: 0.01ms;
+    --lexi-duracion-palabra: 0.01ms;
     --lexi-duracion-celebracion: 0.01ms;
     --lexi-duracion-ambiente: 0.01ms;
   }

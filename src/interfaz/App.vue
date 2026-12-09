@@ -169,6 +169,11 @@ function temaForzado(): "light" | "dark" | null {
   return declarado === "light" || declarado === "dark" ? declarado : null;
 }
 
+/** Consulta de medios con guarda: jsdom no implementa matchMedia. */
+function consultaMedia(cadena: string): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia(cadena).matches;
+}
+
 export default defineComponent({
   name: "App",
   components: { Icono },
@@ -236,6 +241,8 @@ export default defineComponent({
       progresionAbierta: false,
       /** Variante impresa elegida; null mantiene el documento sin hoja oculta. */
       varianteImpresion: null as VarianteImpresion | null,
+      /** Luz ambiental del puntero: una escucha pasiva con rAF de un frame. */
+      luz: null as { escucha: (evento: PointerEvent) => void; frame: number } | null,
     };
   },
   created() {
@@ -251,8 +258,12 @@ export default defineComponent({
     }
     this.guardarInstantaneaActual();
   },
+  mounted() {
+    this.activarLuzCursor();
+  },
   beforeUnmount() {
     this.detenerTemporizador();
+    this.detenerLuzCursor();
     this.guardarInstantaneaActual();
   },
   computed: {
@@ -1008,6 +1019,41 @@ export default defineComponent({
     irAlTablero() {
       (this.$refs.tablero as SVGSVGElement | undefined)?.focus();
     },
+    /**
+     * Luz ambiental del puntero: capa fija bajo el contenido, una escucha pasiva
+     * de documento y una escritura por frame. Sin puntero fino o con movimiento
+     * reducido no se activa.
+     */
+    activarLuzCursor() {
+      const capa = this.$refs.luzCursor as HTMLElement | undefined;
+      if (!capa || consultaMedia("(prefers-reduced-motion: reduce)") || consultaMedia("(pointer: coarse)"))
+        return;
+      let x = 0;
+      let y = 0;
+      const pintar = () => {
+        if (!this.luz) return;
+        this.luz.frame = 0;
+        capa.style.setProperty("--luz-x", `${x}px`);
+        capa.style.setProperty("--luz-y", `${y}px`);
+        capa.style.opacity = "1";
+      };
+      this.luz = {
+        frame: 0,
+        escucha: (evento: PointerEvent) => {
+          x = evento.clientX;
+          y = evento.clientY;
+          if (this.luz && this.luz.frame === 0) this.luz.frame = window.requestAnimationFrame(pintar);
+        },
+      };
+      document.addEventListener("pointermove", this.luz.escucha, { passive: true });
+    },
+    detenerLuzCursor() {
+      const luz = this.luz;
+      if (!luz) return;
+      document.removeEventListener("pointermove", luz.escucha);
+      if (luz.frame) window.cancelAnimationFrame(luz.frame);
+      this.luz = null;
+    },
     abrirInstrucciones() {
       const instrucciones = this.$refs.instrucciones as HTMLDetailsElement | undefined;
       if (!instrucciones) return;
@@ -1309,7 +1355,9 @@ export default defineComponent({
 </script>
 
 <template>
+  <div class="grano" aria-hidden="true"></div>
   <main class="partida">
+    <div ref="luzCursor" class="luz-cursor" aria-hidden="true"></div>
     <header class="cabecera anim" style="--i: 0;">
       <div class="marca-grupo">
         <h1 class="marca">
@@ -2174,7 +2222,7 @@ export default defineComponent({
   color: var(--lexi-texto);
 }
 
-/* Ambiente lento: dos halos que derivan sin mover el contenido (RF-88). */
+/* Ambiente lento: tres halos que derivan sin mover el contenido (RF-88). */
 .partida::before {
   content: "";
   position: absolute;
@@ -2184,16 +2232,47 @@ export default defineComponent({
   pointer-events: none;
   background:
     radial-gradient(
-      46% 56% at 20% 10%,
-      color-mix(in srgb, var(--lexi-acento) 12%, transparent),
+      46% 56% at 18% 8%,
+      color-mix(in srgb, var(--lexi-acento) 11%, transparent),
       transparent 72%
     ),
     radial-gradient(
-      38% 48% at 82% 0%,
-      color-mix(in srgb, var(--lexi-encontrada-3) 10%, transparent),
+      40% 50% at 84% 0%,
+      color-mix(in srgb, var(--lexi-logo-3) 9%, transparent),
       transparent 72%
+    ),
+    radial-gradient(
+      52% 44% at 58% 34%,
+      color-mix(in srgb, var(--lexi-logo-2) 8%, transparent),
+      transparent 74%
     );
   animation: deriva var(--lexi-duracion-ambiente) ease-in-out infinite alternate;
+}
+
+/* Grano de película: SVG inline, sin recurso externo, siempre bajo el contenido. */
+.grano {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+  opacity: 0.07;
+}
+
+/* Luz ambiental del puntero: dos variables posicionan un radial; no toca el contenido. */
+.luz-cursor {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    30rem 30rem at var(--luz-x, 50%) var(--luz-y, 38%),
+    color-mix(in srgb, var(--lexi-luz) 14%, transparent),
+    transparent 68%
+  );
+  transition: opacity var(--lexi-duracion-panel) ease-out;
 }
 
 .cabecera {
@@ -2311,12 +2390,18 @@ export default defineComponent({
   border-radius: 0.5rem;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    color var(--lexi-duracion-micro) ease-out,
+    background-color var(--lexi-duracion-micro) ease-out,
+    border-color var(--lexi-duracion-micro) ease-out,
+    transform var(--lexi-duracion-micro) var(--lexi-curva-suave);
 }
 
 .nav-enlace:hover {
   color: var(--lexi-texto);
   background: var(--lexi-superficie);
   border-color: var(--lexi-borde);
+  transform: translateY(-1px);
 }
 
 .nav-enlace-activo {
@@ -2345,6 +2430,7 @@ export default defineComponent({
   height: 0.35rem;
   background: var(--lexi-acento);
   border-radius: 50%;
+  animation: destello var(--lexi-duracion-ambiente) ease-in-out infinite;
 }
 
 .juego {
@@ -2613,6 +2699,10 @@ export default defineComponent({
 }
 
 /* Encontradas: color y patrón (sólido+puntos, trazo+anillos, puntos+rombos). */
+.trazo {
+  animation: confirmar-trazo var(--lexi-duracion-palabra) var(--lexi-curva-suave) both;
+}
+
 .trazo-1 {
   --trazo: var(--lexi-encontrada-1);
 }
@@ -2631,6 +2721,7 @@ export default defineComponent({
   stroke-width: 0.26;
   stroke-linecap: round;
   opacity: 0.08;
+  animation: destello-halo var(--lexi-duracion-palabra) var(--lexi-curva-suave) both;
 }
 
 .trazo-linea {
@@ -2671,6 +2762,7 @@ export default defineComponent({
 /* Selección provisional: banda ámbar con agarres redondeados. */
 .trazo-provisional {
   --trazo: var(--lexi-provisional);
+  animation: aparecer-trazo var(--lexi-duracion-micro) var(--lexi-curva-suave) both;
 }
 
 .provisional-halo {
@@ -2679,6 +2771,7 @@ export default defineComponent({
   stroke-width: 0.3;
   stroke-linecap: round;
   opacity: 0.2;
+  animation: latir-provisional calc(var(--lexi-duracion-ambiente) / 12) ease-in-out infinite alternate;
 }
 
 .trazo-provisional .provisional-linea {
@@ -3088,6 +3181,7 @@ export default defineComponent({
     border-color var(--lexi-duracion-micro) ease-out,
     background-color var(--lexi-duracion-micro) ease-out,
     color var(--lexi-duracion-micro) ease-out,
+    box-shadow var(--lexi-duracion-micro) ease-out,
     transform var(--lexi-duracion-micro) var(--lexi-curva-suave);
 }
 
@@ -3103,7 +3197,9 @@ export default defineComponent({
 }
 
 .boton:hover:not(:disabled) {
-  border-color: var(--lexi-borde-fuerte);
+  border-color: color-mix(in srgb, var(--lexi-acento) 55%, var(--lexi-borde-fuerte));
+  box-shadow: var(--lexi-sombra-suave);
+  transform: translateY(-1px);
 }
 
 .boton-icono {
@@ -3121,8 +3217,11 @@ export default defineComponent({
   color: var(--lexi-acento-tinta);
   background: var(--lexi-acento);
   border-color: var(--lexi-acento);
-  box-shadow: var(--lexi-sombra-suave);
-  transform: translateY(-1px);
+}
+
+/* Presión: se hunde un instante; va después del hover primario para ganar el orden. */
+.boton:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
 }
 
 .boton-en-linea {
@@ -3246,6 +3345,7 @@ export default defineComponent({
   border: 1px solid var(--lexi-borde);
   border-radius: 1.1rem;
   box-shadow: var(--lexi-sombra);
+  animation: abrir-panel var(--lexi-duracion-panel) var(--lexi-curva-suave) both;
 }
 
 .configuracion-cabecera {
@@ -3394,6 +3494,21 @@ export default defineComponent({
   border-radius: 1.4rem;
   box-shadow: var(--lexi-sombra);
   animation: aparecer var(--lexi-duracion-celebracion) var(--lexi-curva-suave) both;
+}
+
+/*
+ * Esquina iluminada: un conic-gradient muy tenue en las superficies destacadas.
+ * Solo pinta el fondo; no cambia tamaño, posición ni contraste del texto.
+ */
+.panel,
+.tarjeta-tablero,
+.configuracion-panel,
+.celebracion-panel {
+  background-image: conic-gradient(
+    from 210deg at 6% 0%,
+    color-mix(in srgb, var(--lexi-acento) 8%, transparent),
+    transparent 34%
+  );
 }
 
 .celebracion:focus-visible .celebracion-panel {
@@ -3580,6 +3695,77 @@ export default defineComponent({
   }
 }
 
+/* Destello ocasional: casi todo el ciclo quieto y un único brillo breve. */
+@keyframes destello {
+  0%,
+  72%,
+  100% {
+    opacity: 1;
+  }
+
+  84% {
+    opacity: 0.35;
+  }
+}
+
+/* Confirmación de palabra: el trazo entra y el halo se abre una sola vez. */
+@keyframes confirmar-trazo {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes destello-halo {
+  from {
+    opacity: 0.32;
+    stroke-width: 0.44;
+  }
+
+  to {
+    opacity: 0.08;
+    stroke-width: 0.26;
+  }
+}
+
+@keyframes aparecer-trazo {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes latir-provisional {
+  from {
+    opacity: 0.14;
+  }
+
+  to {
+    opacity: 0.28;
+  }
+}
+
+/* Apertura de diálogos: una llegada corta con desenfoque, sin rebote. */
+@keyframes abrir-panel {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(14px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+
 /* Entrada escalonada de los bloques, una sola vez al montar. */
 .anim {
   animation: entrada var(--lexi-duracion-entrada) var(--lexi-curva-suave) both;
@@ -3591,7 +3777,9 @@ export default defineComponent({
   .progreso-relleno,
   .banda-pista i,
   .cursor-anillos,
-  .tooltip {
+  .tooltip,
+  .nav-enlace,
+  .luz-cursor {
     transition: none;
   }
 
@@ -3599,8 +3787,25 @@ export default defineComponent({
   .celebracion-panel,
   .confeti i,
   .partida::before,
-  .celda-brillo {
+  .celda-brillo,
+  .trazo,
+  .trazo-halo,
+  .trazo-provisional,
+  .provisional-halo,
+  .chip-modo::before,
+  .configuracion-panel {
     animation: none;
+  }
+
+  .luz-cursor {
+    display: none;
+  }
+}
+
+/* Sin puntero fino no hay luz de cursor: en táctil molesta y no aporta. */
+@media (pointer: coarse) {
+  .luz-cursor {
+    display: none;
   }
 }
 
