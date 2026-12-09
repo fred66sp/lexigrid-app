@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { normalizar } from "../comun/normalizacion.ts";
 import { DIRECCIONES_OCHO } from "./direcciones.ts";
 import { generar, VERSION_GENERADOR } from "./generacion.ts";
 import type { ConfiguracionMotor, Partida } from "./tipos.ts";
@@ -75,7 +76,7 @@ describe("forma del tablero (RF-01, RF-05, RF-06, I-01)", () => {
     for (let semilla = 0; semilla < 15; semilla += 1) {
       const partida = generar(configuracion({ semilla }));
       partida.objetivos.forEach((colocacion, indice) => {
-        expect(celdasDe(partida, indice)).toBe(colocacion.textoMostrado);
+        expect(celdasDe(partida, indice)).toBe(colocacion.textoNormalizado);
         expect([...colocacion.celdas]).toHaveLength([...colocacion.textoMostrado].length);
       });
     }
@@ -163,8 +164,8 @@ describe("validez y ambigüedad (I-02, I-05, I-06, RF-07, RF-08)", () => {
   });
 });
 
-describe("Unicode en el tablero (RF-09)", () => {
-  it("muestra los caracteres originales y conserva la clave normalizada", () => {
+describe("Unicode en el tablero (RF-09, I-12)", () => {
+  it("el tablero muestra la clave normalizada y la colocación conserva el texto mostrado", () => {
     const partida = generar(
       configuracion({
         palabras: ["NIÑO", "PINGÜINO", "ÁRBOL", "CAÑÓN"],
@@ -173,8 +174,32 @@ describe("Unicode en el tablero (RF-09)", () => {
       }),
     );
     partida.objetivos.forEach((colocacion, indice) => {
-      expect(celdasDe(partida, indice)).toBe(colocacion.textoMostrado);
+      expect(celdasDe(partida, indice)).toBe(colocacion.textoNormalizado);
+      // RF-09: el texto mostrado conserva los caracteres originales.
       expect(colocacion.textoMostrado).toMatch(/[ÑÜÁ]/u);
+    });
+  });
+
+  it("regresión: ninguna celda del tablero se distingue del relleno por minúsculas o diacríticos", () => {
+    // Reproducción del defecto original: palabras objetivo con minúsculas y
+    // tildes se colocaban tal cual en las celdas mientras el relleno iba
+    // normalizado en mayúsculas. Toda celda debe ser ya su forma normalizada.
+    const partida = generar(
+      configuracion({
+        palabras: ["niño", "árbol", "pingüino", "medicina", "sillón", "carta", "mouse", "teclado"],
+        filas: 10,
+        columnas: 10,
+        direcciones: ["N", "S", "E", "O", "NE", "NO"],
+        semilla: 20261209,
+      }),
+    );
+    for (const fila of partida.tablero.celdas) {
+      for (const celda of fila) {
+        expect(celda).toBe(normalizar(celda));
+      }
+    }
+    partida.objetivos.forEach((colocacion, indice) => {
+      expect(celdasDe(partida, indice)).toBe(colocacion.textoNormalizado);
     });
   });
 });

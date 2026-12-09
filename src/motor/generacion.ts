@@ -11,7 +11,7 @@ import { buscarTrayectorias } from "./validacion.ts";
  * tableros debe incrementarla: la partida guardada registra la versión usada y
  * reproducir con otra versión no se presenta como reproducción (RF-14).
  */
-export const VERSION_GENERADOR = "1.0.0";
+export const VERSION_GENERADOR = "1.1.0";
 
 /** Presupuesto por defecto de intentos completos (I-09, D-03). */
 export const INTENTOS_MAXIMOS_POR_DEFECTO = 200;
@@ -197,7 +197,6 @@ function candidatasDe(
   direcciones: readonly Direccion[],
 ): Candidata[] {
   const letras = [...palabra.normalizado];
-  const mostradas = [...palabra.mostrado];
   const candidatas: Candidata[] = [];
 
   for (const nombre of direcciones) {
@@ -217,9 +216,10 @@ function candidatasDe(
           const c = columna + vector.columna * paso;
           const ocupada = celdas[f]?.[c] ?? null;
           if (ocupada !== null) {
-            // I-04 literal y RF-09: la intersección comparte el carácter
-            // mostrado, no solo la clave normalizada.
-            if (ocupada !== mostradas[paso]) {
+            // I-04: la intersección comparte el carácter normalizado, única
+            // representación que hay en el tablero (las celdas no llevan
+            // minúsculas ni diacríticos; el texto mostrado vive en las listas).
+            if (ocupada !== letras[paso]) {
               compatible = false;
               break;
             }
@@ -270,11 +270,13 @@ function intentarTablero(
     const elegida = prng.elegir(mejores) as Candidata;
 
     const letras = [...palabra.normalizado];
-    const mostradas = [...palabra.mostrado];
     elegida.celdas.forEach((celda, paso) => {
       if (celdas[celda.fila]?.[celda.columna] === null) {
         const fila = celdas[celda.fila] as (string | null)[];
-        fila[celda.columna] = mostradas[paso] ?? letras[paso] ?? "";
+        // El tablero solo contiene la representación normalizada (mayúsculas,
+        // sin diacríticos): ni palabras objetivo ni relleno se distinguen por
+        // la forma del carácter. El texto original vive en textoMostrado.
+        fila[celda.columna] = letras[paso] ?? "";
       }
     });
     colocaciones.push({
