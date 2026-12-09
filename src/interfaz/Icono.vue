@@ -19,7 +19,11 @@ export type NombreIcono =
   | "progreso"
   | "desafio"
   | "descargar"
-  | "imprimir";
+  | "imprimir"
+  | "cerrar"
+  | "pista"
+  | "revelar"
+  | "solucion";
 
 export default defineComponent({
   name: "IconoInterfaz",
@@ -93,6 +97,20 @@ export default defineComponent({
       <path d="M7 9V3h10v6" />
       <rect x="3" y="9" width="18" height="8" rx="2" />
       <path d="M7 17h10v4H7z" />
+    </template>
+    <template v-else-if="nombre === 'cerrar'">
+      <path d="M6 6l12 12M18 6l-12 12" />
+    </template>
+    <template v-else-if="nombre === 'pista'">
+      <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3 11v2h6v-2a6 6 0 0 0-3-11z" />
+    </template>
+    <template v-else-if="nombre === 'revelar'">
+      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z" />
+      <circle cx="12" cy="12" r="2.5" />
+    </template>
+    <template v-else-if="nombre === 'solucion'">
+      <rect x="3" y="3" width="18" height="18" rx="3" />
+      <path d="M8 12l3 3 5-6" />
     </template>
   </svg>
 </template>

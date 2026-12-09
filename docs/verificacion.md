@@ -89,7 +89,7 @@ ejecutó en esta ronda y se detalla en §6.
 | RNF-13 | Verificado | GC-06 (§6.5) |
 | RNF-14 | Verificado | `docs/accesibilidad.md` §3; `App.accesibilidad.test.ts` |
 | RNF-15 | Verificado | `docs/accesibilidad.md` §2; reglas `:focus-visible` |
-| RNF-16 | Verificado | `docs/accesibilidad.md` §3; `App.accesibilidad.test.ts` |
+| RNF-16 | Retirado por decisión del PO | `docs/PRD.md`, RNF-16; la evidencia anterior corresponde a una interfaz ya sustituida. |
 | RNF-17 | Verificado | `docs/accesibilidad.md` §7; `App.accesibilidad.test.ts` |
 | RNF-18 | Verificado | `docs/accesibilidad.md` §2; `App.accesibilidad.test.ts` |
 | RNF-19 | Verificado | `tema.test.ts`; `docs/accesibilidad.md` §4 (24 parejas medidas) |

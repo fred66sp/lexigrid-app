@@ -207,6 +207,22 @@ describe("D-03 tooltips sin recorte", () => {
     // En pantallas estrechas pasa a pieza fija con márgenes laterales.
     expect(appVue).toMatch(/@media \(max-width: 30rem\)[\s\S]*?\.tooltip \{[\s\S]*?position: fixed/);
   });
+
+  it("ordena las superficies para que un tooltip visible no quede enterrado", () => {
+    const zIndexDe = (marca: string): number => {
+      const inicio = appVue.indexOf(marca);
+      expect(inicio).toBeGreaterThan(-1);
+      const bloque = appVue.slice(inicio, appVue.indexOf("}", inicio));
+      return Number(/z-index:\s*(\d+)/.exec(bloque)?.[1] ?? 0);
+    };
+    // Cabecera por encima de la banda; el tooltip de cualquiera de las dos, por
+    // encima del tablero. Los paneles, por encima del tablero y de sus vecinos.
+    expect(zIndexDe(".barra-global {")).toBeGreaterThan(zIndexDe(".banda-partida {"));
+    expect(zIndexDe(".banda-partida {")).toBeGreaterThan(zIndexDe(".tarjeta-tablero {"));
+    expect(zIndexDe(".panel {")).toBeGreaterThan(zIndexDe(".tarjeta-tablero {"));
+    expect(zIndexDe(".panel {")).toBeGreaterThan(zIndexDe(".panel-ayudas {"));
+    expect(appVue).toMatch(/\.tooltip \{[\s\S]*?z-index: 20/);
+  });
 });
 
 describe("layout de escritorio y móvil (RF-85, RF-86)", () => {
@@ -264,49 +280,32 @@ describe("movimiento y reduced-motion (RF-88)", () => {
 });
 
 describe("fidelidad de la maqueta aprobada (tk-12)", () => {
-  it("la cabecera expone navegación textual, chip y nueva partida primaria", async () => {
+  it("la cabecera agrupa la marca, el clúster de controles, el chip y la acción primaria", async () => {
     const wrapper = await montar();
-    const enlaces = wrapper.findAll(".nav-cabecera .nav-enlace");
-    expect(enlaces.map((enlace) => enlace.text())).toEqual(["Jugar", "Cómo jugar", "Estadísticas", "Logros"]);
+    expect(wrapper.get("header.cabecera h1").text()).toBe("LEXIGRID");
+    expect(wrapper.findAll(".acciones-cabecera .control")).toHaveLength(3);
     expect(wrapper.get(".chip-modo").text()).toContain("Clásico");
     expect(wrapper.get(".controles .boton-primario").text()).toContain("Nueva partida");
     wrapper.unmount();
   });
 
-  it("«Cómo jugar» abre las instrucciones y «Jugar» devuelve el foco al tablero", async () => {
-    const wrapper = await montar();
-    const enlaces = wrapper.findAll(".nav-enlace");
-
-    await enlaces[1]?.trigger("click");
-    expect((wrapper.get("details.instrucciones").element as HTMLDetailsElement).open).toBe(true);
-    expect(document.activeElement).toBe(wrapper.get("details.instrucciones summary").element);
-
-    await enlaces[0]?.trigger("click");
-    expect(document.activeElement).toBe(wrapper.get("svg.tablero").element);
-    wrapper.unmount();
-  });
-
-  it("la columna derecha apila palabras, ayudas, acciones, exportación y cómo jugar", async () => {
+  it("la columna derecha apila palabras, ayudas, acciones y exportación", async () => {
     const wrapper = await montar();
     const aside = wrapper.get("aside.panel-lateral");
 
-    // La zona del tablero ya solo aloja la banda y la tarjeta del tablero.
+    // La zona del tablero ya solo aloja la tarjeta del tablero.
     const zona = wrapper.get(".zona-tablero");
     expect(zona.find(".tarjeta-tablero").exists()).toBe(true);
     expect(zona.find(".panel-ayudas").exists()).toBe(false);
     expect(zona.find(".controles-gestion").exists()).toBe(false);
     expect(zona.find(".controles-exportacion").exists()).toBe(false);
-    expect(zona.find("details.instrucciones").exists()).toBe(false);
 
     // En el aside, el orden del DOM es el de lectura.
     const secciones = Array.from(aside.element.children).map((hijo) => hijo.className);
     expect(secciones[0]).toContain("panel");
-    expect(secciones.join(" ")).toMatch(
-      /panel-ayudas[\s\S]*controles-gestion[\s\S]*controles-exportacion[\s\S]*instrucciones/,
-    );
+    expect(secciones.join(" ")).toMatch(/panel-ayudas[\s\S]*controles-gestion[\s\S]*controles-exportacion/);
     expect(aside.get(".panel #palabras-titulo").text()).toBe("Palabras");
     expect(aside.get(".controles-exportacion legend").text()).toBe("Exportar e imprimir");
-    expect((aside.get("details.instrucciones").element as HTMLDetailsElement).open).toBe(false);
 
     // Una sola «Nueva partida», primaria y en la cabecera.
     expect(wrapper.findAll("button").filter((boton) => boton.text() === "Nueva partida")).toHaveLength(1);
@@ -356,6 +355,60 @@ describe("fidelidad de la maqueta aprobada (tk-12)", () => {
     const velo = wrapper.get(".velo-pausa");
     expect(velo.attributes("aria-hidden")).toBe("true");
     expect(wrapper.get("svg.tablero").attributes("aria-hidden")).toBeUndefined();
+    wrapper.unmount();
+  });
+});
+
+describe("rediseño de cabecera y ayudas (ronda 3)", () => {
+  it("la cabecera retira el menú y agrupa tres controles de instrumento", async () => {
+    const wrapper = await montar();
+    expect(wrapper.find("nav.nav-cabecera").exists()).toBe(false);
+    expect(wrapper.findAll(".acciones-cabecera .control")).toHaveLength(3);
+    expect(appVue).toMatch(/\.acciones-cabecera \.control \+ \.control \{[^}]*border-left: 1px solid/);
+    wrapper.unmount();
+  });
+
+  it("las ayudas son tres filas con icono, coste a la derecha y pista primaria", async () => {
+    const base = crearPartidaInicial();
+    const estado: EstadoPartida = {
+      ...base,
+      ayudas: { ...base.ayudas, pistasDisponibles: 2 },
+    };
+    const wrapper = await montar(estado);
+    const filas = wrapper.findAll(".ayuda-boton");
+    expect(filas).toHaveLength(3);
+    for (const fila of filas) expect(fila.find("svg.icono").exists()).toBe(true);
+    expect(filas[0]?.classes()).toContain("ayuda-primaria");
+    expect(filas.map((fila) => fila.get(".ayuda-coste").text())).toEqual(["−25 pts", "−50 pts", "−100 pts"]);
+    wrapper.unmount();
+  });
+});
+
+describe("progresión y configuración rediseñadas (ronda 3)", () => {
+  it("Progresión compone tarjetas de dato, historial y logros", async () => {
+    const wrapper = await montar();
+    await wrapper.get('button[aria-label="Progresión"]').trigger("click");
+    await asentar(wrapper);
+
+    expect(wrapper.findAll(".estadisticas > div").length).toBeGreaterThanOrEqual(9);
+    expect(wrapper.findAll(".logros li")).toHaveLength(4);
+    expect(wrapper.findAll(".logro-emblema")).toHaveLength(4);
+    expect(wrapper.get("#historial-titulo").text()).toBe("Historial");
+    expect(wrapper.get(".progresion-historial .estado-vacio").text()).toBe(
+      "Todavía no hay partidas registradas.",
+    );
+    wrapper.unmount();
+  });
+
+  it("Configuración compone tarjetas, modo seleccionable y brújula de direcciones", async () => {
+    const wrapper = await montar();
+    await wrapper.get('button[aria-label="Configurar partida"]').trigger("click");
+    await asentar(wrapper);
+
+    expect(wrapper.find("form.configuracion-panel").exists()).toBe(true);
+    expect(wrapper.findAll(".opciones-modo .opcion-tarjeta")).toHaveLength(3);
+    expect(wrapper.findAll(".direcciones .opcion")).toHaveLength(8);
+    expect(wrapper.findAll(".grupo-preferencias .campos > label")).toHaveLength(3);
     wrapper.unmount();
   });
 });

@@ -20,11 +20,15 @@ limpiado al inicio. Las capturas quedaron fuera del repositorio, en
 
 ## 2. Resultado por criterio
 
+Los resultados de esta sección y las mediciones siguientes corresponden a la
+versión examinada en el recorrido original; no acreditan el rediseño actual.
+RNF-16 ha sido retirado por decisión del PO.
+
 | Criterio | Estado | Comprobación y método | Evidencia |
 |---|---|---|---|
 | RNF-14. Uso completo sin ratón | Verificado | Prueba de componente del recorrido completo y recorrido real en Chromium con `Tab`, flechas, `Enter` y `Espacio`: pausa, reanudación, ayuda, selección de palabras, fin y resumen. | `App.accesibilidad.test.ts`; sesión de navegador del §3. |
 | RNF-15. Foco visible | Verificado | Reglas `:focus-visible` con contorno de 2 px y medición del estilo resuelto al tabular. | `App.vue` (`.boton`, `.tablero`, `.instrucciones summary`, `.configuracion`); botones, tablero, resumen y campos de configuración con `outline: 2px solid`. |
-| RNF-16. Instrucciones accesibles | Verificado | Despliegue nativo `<details><summary>` con objetivo, teclado y tacto; alcanzado con `Tab` y abierto con `Enter` en navegador. | `App.accesibilidad.test.ts`; §3, pasos 1–2. |
+| RNF-16. Instrucciones accesibles | Retirado | El PO ha retirado el requisito; el despliegue ya no forma parte de la interfaz. | `docs/PRD.md`, RNF-16. |
 | RNF-17. Información semántica | Verificado | Cada celda `<text>` lleva `aria-label` con fila, columna, letra y estado; el árbol de accesibilidad del navegador expone esos nombres. La lista de palabras marca las encontradas con icono y texto oculto. | `App.accesibilidad.test.ts`; instantánea de accesibilidad del §7. |
 | RNF-18. Alternativas al color | Verificado | Encontrado, provisional, pista y cursor difieren por subrayado sólido, doble, punteado y contorno discontinuo; con contraste forzado emulado el subrayado se mantiene. | `App.accesibilidad.test.ts`; `App.vue`; navegador: `text-decoration-line: underline` con `forced-colors: active`. |
 | RNF-19. Contraste | Verificado | Fórmula WCAG 2.2 sobre los tokens: 12 parejas de texto por tema (24 mediciones) a ≥ 4.5:1 y 1 pareja de componente por tema (2) a ≥ 3:1. Medición adicional de valores resueltos en navegador. | `tema.test.ts`; §4. |

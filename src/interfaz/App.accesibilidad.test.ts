@@ -184,25 +184,6 @@ describe("alternativas a la identificación por color (RNF-18)", () => {
   });
 });
 
-describe("instrucciones accesibles (RNF-16, RF-85)", () => {
-  it("son un despliegue nativo con texto alcanzable y sin ocultar", async () => {
-    const { wrapper } = await montar();
-    const detalles = wrapper.get("details.instrucciones");
-    expect(detalles.element.tagName).toBe("DETAILS");
-    expect(detalles.attributes("aria-hidden")).toBeUndefined();
-
-    const resumen = detalles.get("summary");
-    expect(resumen.text()).toBe("Cómo jugar");
-    expect(resumen.attributes("tabindex")).toBeUndefined();
-
-    const texto = detalles.text();
-    expect(texto).toContain("teclado");
-    expect(texto).toContain("tacto");
-    expect(detalles.findAll("li").length).toBeGreaterThanOrEqual(3);
-    expect(reglaDesde(".instrucciones summary:focus-visible")).toMatch(/outline: 2px solid/);
-  });
-});
-
 describe("anuncios accesibles (RNF-23)", () => {
   it("anuncia el hallazgo, el error de selección y el fin de partida", async () => {
     const { wrapper, svg } = await montar();
@@ -281,7 +262,6 @@ describe("tamaños de interacción (RNF-20)", () => {
       remHastaPx(".boton-en-linea {", "min-height"),
       remHastaPx('.configuracion input[type="checkbox"]', "width"),
       remHastaPx('.configuracion input[type="checkbox"]', "height"),
-      remHastaPx(".instrucciones summary {", "min-height"),
       remHastaPx(".configuracion select,", "min-height"),
     ];
     for (const pixeles of objetivos) expect(pixeles).toBeGreaterThanOrEqual(24);

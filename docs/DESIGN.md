@@ -99,6 +99,18 @@ Tokens compartidos por ambos modos:
 | `--lexi-curva-suave` | `cubic-bezier(0.22, 1, 0.36, 1)` (llegadas sin rebote) |
 | `--lexi-sombra` | `0 24px 64px -34px rgba(0, 0, 0, 0.9)` |
 | `--lexi-sombra-suave` | `0 14px 34px -24px rgba(0, 0, 0, 0.8)` |
+| `--lexi-grano` | SVG `feTurbulence` en `data:` URI (textura de superficie) |
+| `--lexi-grano-suave` | La misma textura con alfa 0,3 para las capas `soft-light` |
+| `--lexi-reflejo` | `linear-gradient` blanco al 7 % (reflejo superior) |
+| `--lexi-luz-alfa` | `0%` en reposo; `13%` con `[data-luz="activa"]` (puntero fino y sin reduce) |
+| `--lexi-luz-panel` | `radial-gradient` con `--lexi-luz` y `--lexi-luz-alfa`, posicionado por `--luz-x`/`--luz-y` |
+| `--lexi-tinte-banda` | `linear-gradient` de acento al 6 % que deriva en la banda de partida |
+
+**Radios:** paneles, tarjetas y diálogos a `4px`; controles, botones y campos a
+`3px`; chips, insignias y pistas a `2px`. Las formas tipo píldora y los círculos
+quedan solo donde la geometría lo exige (indicadores de estado y confeti
+circular). No hay un token de radio: los valores viven en `App.vue`, junto a la
+superficie que los usa.
 
 Los tokens de duración y elevación viven en `:root` y no dependen del tema. Con
 `prefers-reduced-motion: reduce`, `tema.css` reduce los siete tokens de duración
@@ -198,36 +210,108 @@ completa, no un panel embebido en contenedores distintos), así que un umbral
 `min-width: 54rem` basta y evita la complejidad de declarar contenedores
 nombrados.
 
-- **Estructura:** `header.cabecera` (marca, navegación textual «Jugar · Cómo
-  jugar · Estadísticas · Logros», chip de contexto «Clásico · 10×10» con modo y
-  dimensiones reales, apariencia, configuración, desafío diario, progresión,
-  pausa/reanudar y «Nueva partida» como única acción primaria), `section.zona-tablero`
-  (solo banda de categoría e indicadores y tarjeta del tablero) y
-  `aside.panel-lateral` (palabras con progreso, encontradas con patrón y
-  pendientes; ayudas con coste y nota contextual; acciones Reiniciar/Abandonar;
-  exportación e impresión; «Cómo jugar» en un despliegue cerrado al final).
-  «Cómo jugar» de la cabecera abre ese bloque; «Estadísticas» y «Logros» abren el
-  diálogo de progresión; la navegación es real y alcanzable por teclado. El orden
-  del documento es cabecera → banda → tablero → palabras → ayudas → acciones →
-  exportación → cómo jugar, que es el orden de lectura y de tabulación en ambas
-  composiciones. Los grupos compactos del panel se separan con un subtítulo
-  (`panel-subtitulo`: versalitas con línea discontinua) al estilo de la maqueta.
+- **Cabecera sin menú (ronda 3):** `header.cabecera` contiene una
+  `.barra-global` con la marca a la izquierda (logotipo en baldosa con anillo de
+  intensidad, wordmark «LEXIGRID» con tracking amplio y «Studio» en mono versalita
+  separado por hairline) y, a la derecha, un clúster de instrumento con
+  **Apariencia**, **Configuración** y **Progresión** como controles de icono
+  separados por hairlines, con tooltip y nombre accesible. No hay menú de
+  navegación ni botón de ayuda. Debajo, la `.banda-partida` (categoría
+  protagonista a gran escala, intro medida, meta **modo · dificultad ·
+  dimensiones** en mono; indicadores de progreso, tiempo y puntos con
+  **pausa/reanudar** integrada; **Desafío diario** y **Nueva partida** alineados).
+  El panel lateral conserva el orden palabras con progreso, encontradas con
+  patrón y pendientes; ayudas con coste; acciones Reiniciar/Abandonar; y
+  exportación e impresión en una fila compacta. El orden del documento es el de
+  lectura y tabulación.
+- **Ancho completo:** `.partida` no tiene tope de columna (`max-width: 74rem`
+  eliminado); usa `padding` fluido y reparte el espacio disponible. El tablero
+  conserva un máximo de legibilidad (`min(42rem, 100%)`) centrado en su tarjeta, y
+  el panel acompaña a la derecha sin `sticky`.
 - **Escritorio (≥ 54rem):** `.juego` usa
-  `grid-template-columns: minmax(0, 1fr) minmax(0, 21rem)`. El tablero es el
-  elemento protagonista (hasta 38rem) y el panel queda a la derecha como columna
-  con sus tarjetas y grupos apilados; la columna acompaña el flujo de la página,
-  sin `sticky`, para que todos sus bloques sean alcanzables cuando supera la
-  altura de la ventana.
+  `grid-template-columns: minmax(0, 1fr) minmax(0, 21rem)`. La banda de partida
+  mantiene dos columnas (título y datos) con hairline vertical entre ambas; por
+  debajo de 54rem pasa a una.
 - **Móvil (< 54rem, incluido 320 px):** una sola columna en el mismo orden:
-  banda, tablero, palabras, ayudas, acciones, exportación y cómo jugar. La lista
-  de palabras pasa a rejilla compacta (`repeat(auto-fit, minmax(7.5rem, 1fr))`);
-  el resto de la lista es una columna.
-- **Sin desbordamiento horizontal:** columnas `minmax(0, 1fr)`, `min-width: 0`
+  banda, tablero, palabras, ayudas, acciones y exportación. La lista de palabras
+  pasa a rejilla compacta (`repeat(auto-fit, minmax(7.5rem, 1fr))`); el resto es
+  una columna.
+- **Modales a viewport completo:** Configuración y Progresión ocupan el 100 % del
+  ancho y del alto (`100dvh`), con cabecera del diálogo fija, cuerpo con scroll
+  interno y cierre con aspa (icono `cerrar`, `aria-label` «Cerrar»); Escape
+  también cierra. Se conserva `role="dialog"`, `aria-modal="true"` y el foco
+  inicial en la sección. El resumen final no es modal y conserva su tarjeta
+  centrada (`max-width: 34rem`).
+- **Adaptación horizontal:** columnas `minmax(0, 1fr)`, `min-width: 0`
   en los hijos de rejilla, tablero `width: 100%` con `max-width`, palabras con
-  `overflow-wrap: anywhere`, relleno de página `clamp(0.75rem, 2.6vw, 1.75rem)`
-  y tooltips limitados a `min(17.5rem, calc(100vw - 1.5rem))`. No se usa
-  `overflow-x: hidden` como parche: ocultaría el defecto en vez de corregirlo.
-  Los botones mantienen 44 px de alto mínimo.
+  `overflow-wrap: anywhere`, relleno de página fluido y tooltips limitados a
+  `min(17.5rem, calc(100vw - 1.5rem))`. No se usa `overflow-x: hidden` como
+  parche: ocultaría el defecto en vez de corregirlo. El PO confirma que el
+  scroll horizontal observado ha desaparecido; no se ha medido el render de
+  la versión final en navegador. Los botones principales
+  mantienen 44 px de alto; los compactos de exportación, 40 px, por encima del
+  mínimo táctil de 24 px.
+
+## Materiales por superficie
+
+Cada familia compone su material visible en `App.vue` con capas de
+`background-image` sobre los tokens: gradiente base, reflejo superior
+(`--lexi-reflejo`), tinte de la familia, textura (`--lexi-grano-suave` con
+`background-blend-mode: soft-light`) y luz de puntero (`--lexi-luz-panel`) en la
+propia superficie, por debajo del contenido. Ningún panel comparte exactamente
+el mismo fondo.
+
+El **borde de intensidad** se pinta con un `::before` de 1 px y gradiente
+acento→violeta recortado con la técnica de máscara de la maqueta
+(`padding: 1px`, `mask: linear-gradient(black 0 0) content-box,
+linear-gradient(black 0 0)` y `mask-composite: exclude`), con prefijos
+`-webkit-` para WebKit. La barra global añade una línea inferior animada
+(`borde-brillo`).
+
+| Familia | Composición | Dónde |
+|---|---|---|
+| Barra global | Vidrio horizontal, reflejo, grano, luz, línea inferior animada y borde degradado | Marca y clúster de controles |
+| Banda de partida | Vidrio luminoso con tinte a la deriva, luz de puntero y borde de acento | Categoría, meta, indicadores y acciones |
+| Indicadores | Superficie hundida con sombra interior y separadores hairline | Progreso, tiempo, puntos y pausa |
+| Tablero | Mate con grano, viñeta interior y borde tenue; sin luz de puntero | Tarjeta y rejilla SVG |
+| Palabras | Vidrio con tinte petróleo (`--lexi-logo-1`), grano, reflejo y luz | Progreso, encontradas y pendientes |
+| Ayudas | Vidrio azul-violeta (`--lexi-logo-3`), grano, reflejo y luz | Pista, revelar y solución |
+| Botones | Reflejo superior; el primario añade degradado de acento, borde claro y brillo; el fantasma es transparente | Controles y acción principal |
+| Diálogos | Vidrio elevado con tinte violeta, grano, reflejo, luz y borde degradado | Configuración, progresión y resumen |
+
+Los degradados y la luz modifican el fondo sobre el que se lee el texto. Las
+pruebas de contraste de tokens no acreditan el contraste de todas las
+combinaciones renderizadas; esa medición queda pendiente.
+
+La **exportación** ocupa una fila: tres botones de icono de 2,5 rem con
+`aria-label` completo, texto oculto para lectores y tooltip; el `legend`
+«Exportar e imprimir» se conserva; el ajuste real a 320 px está pendiente de
+medición en navegador.
+
+## Ayudas, Progresión y Configuración (ronda 3)
+
+- **Ayudas:** tres filas de ancho completo con icono (`pista`, `revelar`,
+  `solucion`), etiqueta y coste mono en ámbar a la derecha. La pista disponible
+  recibe `ayuda-primaria` (tinte de acento); deshabilitada baja a 0,45 de opacidad
+  sin perder legibilidad. La cabecera lleva el contador «N usada» como chip y la
+  pista activa se anuncia en una línea de estado con punto y separador
+  discontinuo superior.
+- **Progresión:** el diálogo conserva su cabecera con aspa y el cuerpo a
+  viewport completo. En escritorio usa dos zonas (estadísticas a la izquierda,
+  historial a la derecha) y los logros a todo el ancho; en móvil, una columna. Las
+  estadísticas son una rejilla de tarjetas de dato (etiqueta en versalitas y valor
+  mono); el historial, filas con fecha, metadatos separados y puntos; los grupos
+  por categoría y dificultad, filas con cifras; y los logros, tarjetas con
+  emblema, nombre, descripción y estado (acento si está desbloqueado, atenuado si
+  no). Los estados vacíos son bloques con borde discontinuo, no texto suelto.
+  Se conservan `#historial-titulo`, `#estadisticas-titulo`, `#logros-titulo` y
+  todos los campos y textos.
+- **Configuración:** el cuerpo se reparte en tarjetas de dos columnas (una en
+  móvil), cada una con borde de intensidad. El modo son tarjetas seleccionables,
+  las ocho direcciones una rejilla de conmutadores tipo brújula y las preferencias
+  filas de control con el valor a la derecha; el pie Cancelar/Empezar queda fijo.
+  `form.configuracion-panel`, los campos, `v-model`, los eventos y los textos no
+  cambian.
 
 ## Tablero modular (D-01, D-04)
 
@@ -235,6 +319,11 @@ El tablero deja de ser una superficie plana y se dibuja como instrumento: una
 superficie redondeada, un módulo redondeado por celda, trazos de selección y una
 línea por palabra encontrada. La geometría nueva vive **debajo** de las letras.
 
+- **Retícula ligera:** superficie con `rx` 0,28 y celda con `rx` 0,09; el fondo
+  de celda mezcla `--lexi-celda` con el tablero y el borde baja a 0,008, de modo
+  que la rejilla se insinúa sin parecer cien botones. Las encontradas tiñen el
+  fondo de su celda al 5 % y las letras llevan un contorno del color del tablero
+  (`paint-order: stroke`) que separa la letra del trazo.
 - **Invariante de exportación (RF-80):** las letras siguen siendo elementos
   `<text class="celda">` en `x = columna + 0.5`, `y = fila + 0.7` según
   `posicionDeLetra` en `src/interfaz/coordenadas.ts`. Las celdas, líneas, anillos
@@ -299,9 +388,14 @@ icono nunca añade una segunda etiqueta ni foco.
 | `desafio` | Acceso al desafío diario | Calendario |
 | `descargar` | Exportación del SVG | Flecha hacia una bandeja |
 | `imprimir` | Hoja de impresión | Impresora |
+| `cerrar` | Cierre con aspa de los diálogos | Aspa de 45° |
+| `pista` | Fila de ayuda «Pista» | Bombilla |
+| `revelar` | Fila de ayuda «Revelar letra» | Ojo |
+| `solucion` | Fila de ayuda «Mostrar solución» | Recuadro con marca |
 
-Tamaño: `1.25rem` por defecto; `1rem` en la lista de palabras. El logotipo
-conserva su geometría propia de 32×32 y no forma parte del catálogo funcional.
+Tamaño: `1.2rem` por defecto; `1.05rem` en las filas de ayuda y `1rem` en la
+lista de palabras. El logotipo conserva su geometría propia de 32×32 y no forma
+parte del catálogo funcional.
 
 ## Tooltips (RF-88, D-03)
 
@@ -326,10 +420,20 @@ JavaScript; si en el futuro el contenido del tooltip crece o necesita voltear
 arriba/abajo, se sustituye por un portal medido tras pintar.
 
 Controles cubiertos: nueva partida, apariencia, configuración, desafío diario,
-progresión, pausa, reanudación, reinicio, abandono y las tres ayudas. Límite
-conocido: en pantallas táctiles no existe hover; el nombre accesible
-(`aria-label`) o la etiqueta visible garantizan que el tooltip no sea la única
-fuente. El tooltip tampoco es el nombre accesible.
+progresión, pausa, reanudación, reinicio, abandono, exportación y las tres
+ayudas. Límite conocido: en pantallas táctiles no existe hover; el nombre
+accesible (`aria-label`) o la etiqueta visible garantizan que el tooltip no sea
+la única fuente. El tooltip tampoco es el nombre accesible.
+
+**Apilamiento (ronda 2).** Cada superficie material (`barra-global`,
+`banda-partida`, paneles, tarjeta y diálogos) es un contexto de apilamiento por
+`isolation: isolate`, y sus pseudos decorativos no deben escapar. Para que un
+tooltip no quede enterrado bajo la siguiente tarjeta se asigna a cada superficie
+un `z-index` explícito (barra 30, banda 20, panel de palabras 12, panel de ayudas
+11, tablero 8) y el `.tooltip` mantiene `z-index: 20` dentro de su superficie. La
+superficie anfitriona queda por encima de las que puede solapar y el tooltip
+hereda ese orden. La comprobación es estructural (`App.vistas.test.ts`), porque
+jsdom no pinta; la validación visual real queda para el PO.
 
 ## Progreso (RF-89)
 
@@ -394,6 +498,11 @@ Tokens: `--lexi-duracion-micro` (150 ms), `--lexi-duracion-entrada` (220 ms),
 | Confirmación de palabra | Hallazgo nuevo | Celebrar el acierto sin delatar la palabra | Trazo entra en 480 ms y el halo se abre una vez |
 | Selección provisional | Arrastre o toques | Hacer fluida la banda mientras se recorre | Aparición de 150 ms y halo que late suave |
 | Apertura de diálogo | Configuración o progresión | Separar la tarea modal del tablero | `abrir-panel` 320 ms con desenfoque inicial |
+| Brillo del botón principal | Ambiente | Señalar la acción primaria sin moverla | Recorrido de `background-position` cada 9 s |
+| Destello de marca | Ambiente | Presencia de la identidad sin distraer | Halo breve de 24 s, casi todo el ciclo quieto |
+| Línea de la barra global | Ambiente | Dar vida al borde superior de la interfaz | Brillo de 13 s que cruza la hairline |
+| Tinte de la banda | Ambiente | Profundidad sin mover el contenido | Deriva de `background-position` en 24 s |
+| Punto de estado | Ambiente | Señalar que la partida está viva | Latido suave de 3 s |
 | Celebración | Partida completada | Separar el cierre del juego en curso | `aparecer` 900 ms y confeti de una pasada |
 | Ambiente | Siempre, en segundo plano | Profundidad sin mover el contenido | Tres halos, grano y destellos ocasionales de 24 s |
 
@@ -412,16 +521,23 @@ El ambiente se resuelve solo con CSS: `.partida::before` pinta tres halos
 radiales con los tokens de marca (`--lexi-acento`, `--lexi-logo-2`,
 `--lexi-logo-3`) al 8–11 % y deriva con `--lexi-duracion-ambiente`; `.grano`
 superpone un SVG inline de `feTurbulence` en escala de grises (`data:` URI, sin
-recurso externo) al 7 % bajo el contenido. Las superficies destacadas reciben una
-esquina iluminada `conic-gradient` al 8 %, solo en `background-image`.
+recurso externo) al 7 % bajo el contenido. Cada superficie material (`barra
+global`, banda, paneles, tarjeta del tablero y diálogos) integra sus capas en el
+propio `background-image`: luz de puntero, grano `--lexi-grano-suave` al 30 % de
+alfa con `background-blend-mode: soft-light` y reflejo superior. La tarjeta del
+tablero es la única superficie sin luz de puntero. El `::before` queda para el
+borde de intensidad y el `::after` de la barra para su línea animada; ambos son
+`pointer-events: none` y no tocan el texto ni el SVG del tablero.
 
 La luz de cursor es una capa fija `pointer-events: none` y `aria-hidden` bajo el
 contenido, con un radial de `--lexi-luz` al 14 % posicionado por `--luz-x` y
 `--luz-y`. Un único `pointermove` pasivo a nivel de documento guarda las
-coordenadas y escribe ambas variables una vez por `requestAnimationFrame`; no
-hay bucle propio. No se activa con `(pointer: coarse)` ni con movimiento
-reducido, se oculta por CSS en ambos casos y no toca letras, contraste, geometría
-SVG ni eventos de puntero.
+coordenadas y escribe ambas variables, más `data-luz="activa"`, una vez por
+`requestAnimationFrame`; no hay bucle propio. La misma posición alimenta la capa
+`--lexi-luz-panel` de las superficies con `background-attachment: fixed`, y la
+variable `--lexi-luz-alfa` (0 → 13 %) la enciende y apaga sin recalcular píxeles.
+No se activa con `(pointer: coarse)` ni con movimiento reducido, se apaga por CSS
+en ambos casos y no toca letras, contraste, geometría SVG ni eventos de puntero.
 
 ## Modo de dificultad y modos
 
@@ -771,6 +887,73 @@ siendo necesaria para el cierre.
 - Límite: **validación visual pendiente** en navegador real; no se abrió
   navegador en este corte y la inspección de 320/390/768/1440, ambos temas y
   reduce on/off queda para el orquestador.
+
+### Dirección A con ajustes del PO (2026-12-09)
+
+- `npm run test`: 433 pruebas en 29 ficheros, todas verdes. La aserción de textos
+  de la navegación se ajusta al orden aprobado; la prueba de comportamiento se
+  reescribe en la corrección posterior (ver abajo) para el camino que queda.
+- `npm run typecheck`: `vue-tsc --noEmit` sin errores.
+- `npm run lint`: `biome check .` sin diagnósticos.
+- `npm run build`: Vite correcto (CSS 39.85 kB, JS 198.54 kB).
+- `grep -nE '#[0-9a-fA-F]{3,8}\b' src/interfaz/App.vue`: sin resultados.
+- `grep -n 'border-radius' src/interfaz/App.vue`: paneles, tarjetas y diálogos a
+  `4px`; controles y campos a `3px`; chips y pistas a `2px`; círculos solo en
+  indicadores puntuales.
+- `grep -n 'max-width' src/interfaz/App.vue`: `.partida` ya no declara el tope de
+  `74rem`; el tablero usa `min(42rem, 100%)` y el resumen final conserva
+  `34rem`.
+- Luz de puntero: una escritura por frame mueve la capa ambiental y actualiza
+  `--luz-x`/`--luz-y` en la raíz; las superficies la consumen con
+  `background-attachment: fixed`. En la ronda 2 la activación pasa a
+  `data-luz="activa"` y `--lexi-luz-alfa`. Inactiva con puntero grueso o
+  movimiento reducido.
+- Límite: **validación visual pendiente** en navegador real a 320/390/768/1440,
+  ambos temas y reduce on/off. jsdom no mide layout ni pintura; esta comprobación
+  es estructural y corresponde al PO.
+
+### Corrección de la dirección A (ronda 2, 2026-12-09)
+
+- `npm run test`: 434 pruebas en 29 ficheros, todas verdes. `App.vistas.test.ts`
+  pasa la lista de la nav a `["Jugar", "Estadísticas", "Logros"]`, reescribe la
+  prueba de comportamiento («Jugar» enfoca el tablero y las instrucciones se
+  abren desde el `summary` del panel) y añade la comprobación estructural del
+  apilamiento de tooltips. No se debilita ninguna otra prueba.
+- `npm run typecheck`, `npm run lint` y `npm run build`: sin errores; Vite genera
+  CSS 43.50 kB y JS 199.26 kB.
+- `grep -nE '#[0-9a-fA-F]{3,8}\b' src/interfaz/App.vue`: sin resultados; las
+  máscaras usan la palabra clave `black`, no un hexadecimal.
+- `grep -n 'nav-enlace' src/interfaz/App.vue`: tres enlaces (Jugar, Estadísticas,
+  Logros) en la ronda 2; la ronda 3 retira el menú completo.
+- `grep -n 'mask-composite\|mask:' src/interfaz/App.vue`: borde degradado
+  presente en barra, banda, paneles, tarjeta y diálogos.
+- `grep -n 'grupo-botones\|controles-exportacion' src/interfaz/App.vue`:
+  exportación en `flex` de una fila, tres botones de icono de 2,5 rem con
+  `aria-label` y tooltip; el `legend` se conserva.
+- Tooltips: z-index explícito por superficie (30/20/12/11/8) y `z-index: 20`
+  dentro de cada contexto; la comprobación es estructural porque jsdom no pinta.
+- Límite: **validación visual pendiente** en navegador real a 320/390/768/1440,
+  ambos temas y reduce on/off; la aceptación estética es del PO.
+
+### Retiradas y rediseño (ronda 3, 2026-12-09)
+
+- `npm run test`: 436 pruebas en 29 ficheros, todas verdes. Se retiran la prueba
+  de instrucciones de `App.accesibilidad.test.ts` y las aserciones de
+  `.nav-enlace`/`details.instrucciones` de `App.vistas.test.ts`; se añaden tres
+  pruebas de la cabecera sin menú, las filas de ayuda con icono y las rejillas de
+  Progresión/Configuración.
+- `npm run typecheck`, `npm run lint` y `npm run build`: sin errores; Vite genera
+  CSS 51.67 kB y JS 199.24 kB.
+- `grep -nE '#[0-9a-fA-F]{3,8}\b' src/interfaz/App.vue`: sin resultados.
+- `grep -n 'nav-cabecera\|instrucciones\|abrirInstrucciones' src/interfaz/App.vue`:
+  sin resultados; el desplegable de ayuda y el menú ya no existen.
+- `grep -n 'mask-composite' src/interfaz/App.vue`: borde degradado en barra,
+  banda, paneles, tarjeta, diálogos, tarjetas de progresión y tarjetas de
+  configuración.
+- `grep -n 'ayuda-boton' src/interfaz/App.vue`: tres filas de ayuda con icono,
+  etiqueta y coste mono a la derecha.
+- Límite: **validación visual pendiente** en navegador real a 320/390/768/1440,
+  ambos temas y reduce on/off; la aceptación estética es del PO.
 
 ## Exportación, impresión, PWA y build (2026-12-08)
 

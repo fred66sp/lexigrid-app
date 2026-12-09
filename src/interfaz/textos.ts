@@ -11,8 +11,6 @@ export type IdiomaInterfaz = "es" | "en";
 
 const ES = {
   marca: "LEXIGRID",
-  jugar: "Jugar",
-  navegacion: "Navegación de la aplicación",
   cambiarAOscuro: "Cambiar a tema oscuro",
   cambiarAClaro: "Cambiar a tema claro",
   tooltipTema: "Cambia la apariencia entre el modo claro y el oscuro.",
@@ -25,13 +23,6 @@ const ES = {
   celdaProvisional: "selección provisional",
   celdaPista: "pista",
   celdaCursor: "cursor",
-  instrucciones: "Cómo jugar",
-  instruccionesObjetivo:
-    "Encuentra cada palabra de la lista en la rejilla, en línea recta y en cualquiera de las ocho direcciones. Al encontrarla, queda marcada.",
-  instruccionesTeclado:
-    "Con teclado: usa las flechas para mover el cursor por el tablero y Enter o Espacio para marcar el inicio y el fin de una palabra.",
-  instruccionesToque:
-    "Con ratón o tacto: arrastra desde la primera letra hasta la última, o toca el inicio y después el fin.",
   anuncioEncontrada: "Palabra {palabra} encontrada. {n} de {total}.",
   anuncioError: "Esa selección no corresponde a ninguna palabra pendiente.",
   anuncioFinCompletada: "Partida completada. {n} de {total} palabras.",
@@ -183,8 +174,6 @@ export type ClaveTexto = keyof Textos;
 
 const EN: Textos = {
   marca: "LEXIGRID",
-  jugar: "Play",
-  navegacion: "Application navigation",
   cambiarAOscuro: "Switch to dark theme",
   cambiarAClaro: "Switch to light theme",
   tooltipTema: "Switches the appearance between light and dark mode.",
@@ -197,13 +186,6 @@ const EN: Textos = {
   celdaProvisional: "provisional selection",
   celdaPista: "hint",
   celdaCursor: "cursor",
-  instrucciones: "How to play",
-  instruccionesObjetivo:
-    "Find each word from the list in the grid, in a straight line and in any of the eight directions. Found words stay highlighted.",
-  instruccionesTeclado:
-    "With a keyboard: use the arrow keys to move the cursor and Enter or Space to mark the start and the end of a word.",
-  instruccionesToque:
-    "With a mouse or touch: drag from the first letter to the last, or tap the start and then the end.",
   anuncioEncontrada: "Word {palabra} found. {n} of {total}.",
   anuncioError: "That selection does not match any pending word.",
   anuncioFinCompletada: "Game completed. {n} of {total} words.",
